@@ -3,8 +3,8 @@
 // minified and inlined so the playground always runs the current code.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { minify } from './minify.mjs';
-import { hawk } from './build-assets.mjs';
-import { hawkScene, hawkFlying, spots, lostScene } from './illustrations.mjs';
+import { pixelHawk, ansiHawk, spots } from './crt-art.mjs';
+import { detect } from '../src/index.js';
 
 const root = new URL('../', import.meta.url);
 const read = (p) => readFileSync(new URL(p, root), 'utf8');
@@ -144,18 +144,84 @@ const MATRIX = {
   m8: 'yp-n-',
   m9: 'yyyny',
 };
-const MARK = { y: ['yes', 'check'], n: ['no', 'x'], p: ['part', null], '-': ['na', null] };
+// ASCII marks, read out by their label.
+const MARK = { y: ['yes', '[x]'], n: ['no', '[ ]'], p: ['part', '[~]'], '-': ['na', ' . '] };
 
 function mark(c, t) {
-  const [cls, icon] = MARK[c];
+  const [cls, text] = MARK[c];
   const label = { y: t.matrixYes, n: t.matrixNo, p: t.matrixPartial, '-': t.matrixNa }[c];
-  const inner = icon ? icons[icon] : c === 'p' ? '~' : '&middot;';
-  return `<span class="mk ${cls}" role="img" aria-label="${esc(label)}">${inner}</span>`;
+  return `<span class="mk ${cls}" role="img" aria-label="${esc(label)}" data-t="${text}"></span>`;
 }
+
+/* ---------- boot screen, pipe and feature browser ---------- */
+
+const dots = (label, width) => label + ' ' + '.'.repeat(Math.max(3, width - label.length - 1)) + ' ';
+const BOOT_ENV = { TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: '3.5.4', LANG: 'en_US.UTF-8' };
+const LEVELS = ['no color', '16 colors', '256 colors', 'truecolor'];
+
+function bootLines(t) {
+  const caps = detect(null, { env: BOOT_ENV, platform: 'darwin', isTTY: true });
+  const ok = '<span class="ok">[ OK ]</span>';
+  const row = (k, v) => `  ${dots(k, 14)}<span class="v">${esc(v)}</span>${' '.repeat(Math.max(2, 13 - String(v).length))}${ok}`;
+  const lines = [
+    `TTYHAWK ${pkg.version}  (C) kwy404, MIT`,
+    `${esc(dots(t.bootSelfTest, 16))}<span class="v">${SIZE.gzip}, 0 deps</span>  ${ok}`,
+    `${esc(t.bootProbe)}:`,
+    `  TERM=${BOOT_ENV.TERM} COLORTERM=${BOOT_ENV.COLORTERM}`,
+    row('colorLevel', `${caps.colorLevel} ${LEVELS[caps.colorLevel]}`),
+    row('unicode', String(caps.unicode)),
+    row('hyperlinks', String(caps.hyperlinks)),
+    row('isCI', String(caps.isCI)),
+    row('size', `${caps.columns} x ${caps.rows}`),
+    `<span class="ok">${esc(t.bootReady)}</span>`,
+  ];
+  return lines.map((l) => `<span class="bl">${l}</span>`).join('\n');
+}
+
+function pipeArt(t) {
+  const pick = ['NO_COLOR=1', 'FORCE_COLOR=yes, no TTY', 'LANG=en_US.ISO-8859-1', 'Netlify build'];
+  const rows = pick.map((label) => compare.rows.find((r) => r.label === label && r.name !== 'ci-info name')).filter(Boolean);
+  const pad = (s, n) => esc(s) + ' '.repeat(Math.max(1, n - s.length));
+  let out = `<b>$ ${esc(t.pipeTitle)}</b>\n\n`;
+  for (const r of rows) out += `  ${pad(r.name, 22)}${pad(r.label, 25)}<span class="x">${esc(r.theirs)}</span>\n`;
+  out += `\n<b>$ ttyhawk</b>\n\n`;
+  for (const r of rows) out += `  ${pad('detect()', 22)}${pad(r.label, 25)}<span class="v">${esc(r.ours)}</span>\n`;
+  out += `\n  <span class="v">= ${esc(t.pipeOurs)}</span>`;
+  return out;
+}
+
+const FEATURES = [
+  ['f1', 'colorLevel()', () => spots.color()],
+  ['f3', 'supportsUnicode()', () => spots.unicode()],
+  ['f4', 'supportsHyperlinks()', () => spots.link()],
+  ['f5', 'isCI(), ciName()', () => spots.ci()],
+  ['f2', 'NO_COLOR', null],
+  ['f6', 'terminalSize()', () => spots.size()],
+  ['f7', 'node bun deno', () => spots.runtimes()],
+  ['f8', 'toColorDepth()', null],
+];
+
+function featTabs(t) {
+  return FEATURES.map(([k, fn], i) => `<button type="button" role="tab" id="ft-${i}" aria-controls="fp-${i}" :aria-selected="String(sel === ${i})" :tabindex="sel === ${i} ? 0 : -1" @click="pick(${i})"><span class="n">0${i + 1}</span><span>${esc(t[k + 'Title'])}</span><span class="sz">${esc(fn)}</span></button>`).join('');
+}
+
+function featPanels(t) {
+  return FEATURES.map(([k, , art], i) => {
+    let body = art ? `<svg viewBox="0 0 200 120" width="200" height="120" aria-hidden="true">${art()}</svg>` : '';
+    if (k === 'f2') body = `<div class="chips">${['NO_COLOR', 'FORCE_COLOR=0..3', 'CLICOLOR', 'CLICOLOR_FORCE', 'FORCE_HYPERLINK', '--no-color', '--color=256'].map((c) => `<span class="chip">${c}</span>`).join('')}</div>`;
+    if (k === 'f8') body = `<pre class="mini-code">${highlight(BRIDGE).slice(5, -6)}</pre>`;
+    return `<div class="fm-pane" role="tabpanel" id="fp-${i}" aria-labelledby="ft-${i}" v-show="sel === ${i}" tabindex="0"><h3>${esc(t[k + 'Title'])}</h3><p>${esc(t[k + 'Body'])}</p><div class="art" v-pre>${body}</div></div>`;
+  }).join('');
+}
+
+const SYNOPSIS = `import { detect, colorLevel, supportsUnicode, supportsHyperlinks,
+  isCI, ciName, terminalSize, toColorDepth, fromColorDepth } from 'ttyhawk';
+
+detect(stream, { env, argv, platform, osRelease, isTTY });
+// { isTTY, colorLevel, unicode, hyperlinks, columns, rows, isCI, ciName }`;
 
 /* ---------- page assembly ---------- */
 
-const svgLogo = `<svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true" focusable="false">${hawk()}</svg>`;
 const LASTMOD = new Date().toISOString().slice(0, 10);
 
 function page(lang) {
@@ -211,16 +277,14 @@ function page(lang) {
         : '',
     langShort: lang.toUpperCase(),
     langItems: LANGS.map((l) => `<li role="none"><a role="menuitem" class="opt" tabindex="-1" href="${href(l)}" hreflang="${l}" lang="${l}"${l === lang ? ' aria-current="page"' : ''} @click="remember('${l}')"><span>${esc(names[l])}</span><span class="ico tick">${icons.check}</span></a></li>`).join(''),
-    logo: svgLogo,
-    heroHawk: hawkScene('hh'),
-    whyHawk: hawkScene('wh', { glow: false }),
-    flyHawk: hawkFlying('fh'),
-    spotColor: spots.color('sc'),
-    spotUnicode: spots.unicode('su'),
-    spotLink: spots.link('sl'),
-    spotCi: spots.ci('sci'),
-    spotRuntimes: spots.runtimes('sr'),
-    spotSize: spots.size('ss'),
+    logoMono: pixelHawk({ mono: true }),
+    ansiHawk: ansiHawk(),
+    bootLines: bootLines(t),
+    pipeArt: pipeArt(t),
+    featTabs: featTabs(t),
+    featPanels: featPanels(t),
+    synopsis: highlight(SYNOPSIS).slice(5, -6),
+    spotSize: spots.size(),
     sizeGzip: SIZE.gzip,
     sizeGzipNum: SIZE.gzip.replace(/[^\d.]/g, ''),
     sizeBrotli: SIZE.brotli,
@@ -229,13 +293,12 @@ function page(lang) {
     codeTest: numbered(CODE.test),
     codeCli: numbered(CODE.cli),
     codeNode: numbered(CODE.node),
-    codeBridge: highlight(BRIDGE).slice(5, -6),
     benchBars: benchBars(),
     matrixRows: Object.entries(MATRIX).map(([k, cells]) => `<tr><th scope="row">${esc(t[k])}</th>${[...cells].map((c, i) => `<td${i === 0 ? ' class="us"' : ''}>${mark(c, t)}</td>`).join('')}</tr>`).join(''),
     matrixLegend: ['y', 'n', 'p', '-'].map((c) => `<span>${mark(c, t)}${esc({ y: t.matrixYes, n: t.matrixNo, p: t.matrixPartial, '-': t.matrixNa }[c])}</span>`).join(''),
     diffRows: compare.rows.map((r) => `<tr><td><code>${esc(r.label)}</code></td><td>${esc(r.name)}</td><td><code>${esc(r.theirs)}</code></td><td class="tag-ours"><code>${esc(r.ours)}</code></td></tr>`).join(''),
     diffNote: esc(`${compare.scenarios} scenarios, ${Object.entries(compare.versions).map(([k, v]) => `${k} ${v}`).join(', ')}, Node ${compare.node}`),
-    faqItems: [1, 2, 3, 4, 5].map((n, i) => `<div class="faq-item glass reveal"><h3 style="margin:0"><button type="button" class="faq-q" id="faq-q${n}" aria-controls="faq-a${n}" :aria-expanded="String(open === ${i})" @click="flip(${i})"><span>${esc(t['q' + n])}</span><span class="ico chev">${icons['chevron-down']}</span></button></h3><div class="faq-a" id="faq-a${n}" role="region" aria-labelledby="faq-q${n}" v-show="open === ${i}">${esc(t['a' + n])}</div></div>`).join('\n'),
+    faqItems: [1, 2, 3, 4, 5].map((n, i) => `<div class="faq-item reveal"><h3 style="margin:0"><button type="button" class="faq-q" id="faq-q${n}" aria-controls="faq-a${n}" :aria-expanded="String(open === ${i})" @click="flip(${i})"><span>${esc(t['q' + n])}</span><span class="ico chev">${icons['chevron-down']}</span></button></h3><div class="faq-a" id="faq-a${n}" role="region" aria-labelledby="faq-q${n}" v-show="open === ${i}">${esc(t['a' + n])}</div></div>`).join('\n'),
     version: pkg.version,
     lib,
     jsStrings: JSON.stringify(t).replace(/</g, '\\u003c'),
@@ -268,32 +331,42 @@ function notFound() {
 <title>${esc(t.notFoundTitle)} | ttyhawk</title>
 <meta name="robots" content="noindex">
 <link rel="icon" type="image/svg+xml" href="/ttyhawk/favicon.svg">
-<script>try { var th = localStorage.getItem('ttyhawk-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); } catch (e) {}</script>
+<script>try { var th = localStorage.getItem('ttyhawk-theme'); if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th); if (localStorage.getItem('ttyhawk-phosphor') === 'green') document.documentElement.setAttribute('data-phosphor', 'green'); } catch (e) {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Inter:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Courier+Prime&family=Martian+Mono&family=VT323&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/monsooncss@0.2.0/dist/monsoon.min.css">
 <style>
-:root { color-scheme: light; --bg: #f8f5ef; --ink: #131926; --muted: #556070; --glow: rgba(246, 168, 35, .45); --il-ink: #1b2232; --il-card: #ffffff; --il-muted: #8b93a5; --il-line: rgba(19, 25, 38, .15); --il-shadow: rgba(80, 50, 10, .28); --font-mono: ui-monospace, Menlo, Consolas, monospace; }
-:root[data-theme=dark] { color-scheme: dark; --bg: #080d18; --ink: #eef1f7; --muted: #9ca8be; --glow: rgba(246, 168, 35, .28); --il-ink: #e6e9f0; --il-card: #142036; --il-muted: #7d8aa3; --il-line: rgba(255, 255, 255, .16); --il-shadow: rgba(0, 0, 0, .65); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark; --bg: #080d18; --ink: #eef1f7; --muted: #9ca8be; --glow: rgba(246, 168, 35, .28); --il-ink: #e6e9f0; --il-card: #142036; --il-muted: #7d8aa3; --il-line: rgba(255, 255, 255, .16); --il-shadow: rgba(0, 0, 0, .65); } }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: radial-gradient(700px 420px at 50% 20%, var(--glow), transparent 65%), var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow-x: hidden; }
-.box { text-align: center; padding: 2rem 1.25rem; max-width: 34rem; }
-.box svg { width: min(360px, 90vw); height: auto; }
-h1 { font-family: 'Bricolage Grotesque', Inter, sans-serif; font-weight: 800; font-size: clamp(2rem, 6vw, 3rem); letter-spacing: -0.04em; margin: .5rem 0 0; text-wrap: balance; }
-p { color: var(--muted); margin: .8rem 0 1.8rem; }
-a.home { display: inline-flex; align-items: center; height: 50px; padding: 0 1.4rem; border-radius: 15px; text-decoration: none; font-weight: 600; color: #1d0c02; background: linear-gradient(135deg, #ffc65a, #f6a823 35%, #e07a26); box-shadow: 0 14px 34px -12px rgba(196, 80, 27, .75); }
-a.home:focus-visible { outline: 2.5px solid #34e3a4; outline-offset: 3px; }
-.th-cursor { animation: b 1.2s steps(1) infinite; } @keyframes b { 50% { opacity: .3; } }
+:root { color-scheme: light; --bg: #fbf9f1; --fg: #1f2430; --hi: #000; --dim: #4b5262; --glow: transparent; --font: 'Courier Prime', 'Courier New', monospace; }
+:root[data-theme=dark] { color-scheme: dark; --bg: #0e0a04; --fg: #ffb52e; --hi: #ffd98a; --dim: #c88f2c; --glow: rgba(255, 170, 40, .5); --font: 'Martian Mono', monospace; }
+:root[data-theme=dark][data-phosphor=green] { --bg: #050e08; --fg: #4dff8a; --hi: #c4ffd8; --dim: #39c46b; --glow: rgba(60, 255, 130, .45); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) { color-scheme: dark; --bg: #0e0a04; --fg: #ffb52e; --hi: #ffd98a; --dim: #c88f2c; --glow: rgba(255, 170, 40, .5); --font: 'Martian Mono', monospace; }
+  :root:not([data-theme=light])[data-phosphor=green] { --bg: #050e08; --fg: #4dff8a; --hi: #c4ffd8; --dim: #39c46b; --glow: rgba(60, 255, 130, .45); }
+}
+:root { color-scheme: only light !important; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: only dark !important; } }
+:root[data-theme="light"] { color-scheme: only light !important; }
+:root[data-theme="dark"] { color-scheme: only dark !important; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font-family: var(--font); text-shadow: 0 0 6px var(--glow); overflow-x: hidden; }
+.box { padding: 2rem 1.25rem; max-width: 40rem; }
+svg { width: 120px; height: auto; color: var(--fg); filter: drop-shadow(0 0 8px var(--glow)); }
+h1 { font-family: VT323, monospace; font-weight: 400; font-size: clamp(3rem, 10vw, 5.5rem); line-height: .9; margin: 1rem 0 .6rem; color: var(--hi); }
+pre { font: inherit; color: var(--dim); white-space: pre-wrap; margin: 0 0 1.6rem; }
+a { display: inline-block; padding: .6rem 1rem; background: var(--fg); color: var(--bg); text-decoration: none; text-shadow: none; }
+a:focus-visible { outline: 2px solid var(--hi); outline-offset: 3px; }
+.cur { display: inline-block; width: .5em; height: .8em; background: currentColor; animation: b 1.1s steps(1) infinite; }
+@keyframes b { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
 </style>
 </head>
 <body>
 <main class="box">
-<svg viewBox="0 0 320 220" width="320" height="220" aria-hidden="true">${lostScene('ls')}</svg>
-<h1>${esc(t.notFoundTitle)}</h1>
-<p>${esc(t.notFoundBody)}</p>
-<a class="home" href="/ttyhawk/">${esc(t.notFoundBack)}</a>
+<svg viewBox="0 0 24 26" width="120" height="130" shape-rendering="crispEdges" aria-hidden="true">${pixelHawk({ mono: true })}</svg>
+<h1>404 ${esc(t.notFoundTitle)}<span class="cur" aria-hidden="true"></span></h1>
+<pre>$ cat /ttyhawk/missing-page
+${esc(t.notFoundBody)}</pre>
+<a href="/ttyhawk/">${esc(t.notFoundBack)}</a>
 </main>
 </body>
 </html>
