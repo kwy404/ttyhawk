@@ -1,0 +1,65 @@
+{
+  "name": "ttyhawk",
+  "version": "0.1.0",
+  "description": "Know what the terminal can do, in one tiny call: color level, unicode, hyperlinks, size and CI detection for Node, Bun and Deno. Zero dependencies.",
+  "keywords": [
+    "terminal",
+    "tty",
+    "color",
+    "supports-color",
+    "truecolor",
+    "no-color",
+    "force-color",
+    "unicode",
+    "hyperlinks",
+    "ci",
+    "cli",
+    "ansi"
+  ],
+  "homepage": "https://kwy404.github.io/ttyhawk/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kwy404/ttyhawk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kwy404/ttyhawk/issues"
+  },
+  "license": "MIT",
+  "author": "Alexandre Kohler (https://github.com/kwy404)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./src/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./src/index.js",
+  "types": "./index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test",
+    "coverage": "node scripts/build.mjs && node --test --experimental-test-coverage",
+    "bench": "node bench/run.mjs",
+    "size": "node scripts/size.mjs",
+    "compare": "node bench/compare.mjs",
+    "site": "node scripts/build-site.mjs && node scripts/check-site.mjs",
+    "assets": "node scripts/build-assets.mjs",
+    "serve": "node scripts/serve.mjs",
+    "prepublishOnly": "npm run build && npm test",
+    "og": "node scripts/og-png.mjs"
+  }
+}
