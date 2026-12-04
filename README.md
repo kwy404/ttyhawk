@@ -8,7 +8,7 @@
 [![npm version](https://img.shields.io/npm/v/ttyhawk?color=f6a823&label=npm)](https://www.npmjs.com/package/ttyhawk)
 [![bundle size](https://img.shields.io/bundlejs/size/ttyhawk?color=34e3a4)](https://bundlejs.com/?q=ttyhawk)
 [![CI](https://github.com/kwy404/ttyhawk/actions/workflows/ci.yml/badge.svg)](https://github.com/kwy404/ttyhawk/actions/workflows/ci.yml)
-[![license](https://img.shields.io/npm/l/ttyhawk?color=c4501b)](LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-c4501b)](LICENSE)
 
 **ttyhawk** detects what a terminal supports in Node.js, Bun and Deno: color level (16 colors, 256 colors or truecolor), unicode, clickable hyperlinks (OSC 8), CI environment and terminal size, with zero dependencies.
 
