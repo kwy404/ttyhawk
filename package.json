@@ -1,6 +1,6 @@
 {
   "name": "ttyhawk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Know what the terminal can do, in one tiny call: color level, unicode, hyperlinks, size and CI detection for Node, Bun and Deno. Zero dependencies.",
   "keywords": [
     "terminal",
