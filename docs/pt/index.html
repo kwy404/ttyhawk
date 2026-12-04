@@ -1,0 +1,1588 @@
+<!doctype html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detectar cores e unicode no terminal com Node | ttyhawk</title>
+<meta name="description" content="Saiba se o terminal suporta cores, truecolor, unicode e hyperlinks, e detecte CI, em uma chamada. Respeita NO_COLOR e FORCE_COLOR. Zero dependências.">
+<meta name="theme-color" content="#f8f5ef" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080d18" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://kwy404.github.io/ttyhawk/pt/">
+<link rel="alternate" hreflang="en" href="https://kwy404.github.io/ttyhawk/">
+<link rel="alternate" hreflang="pt-BR" href="https://kwy404.github.io/ttyhawk/pt/">
+<link rel="alternate" hreflang="es" href="https://kwy404.github.io/ttyhawk/es/">
+<link rel="alternate" hreflang="ja" href="https://kwy404.github.io/ttyhawk/ja/">
+<link rel="alternate" hreflang="x-default" href="https://kwy404.github.io/ttyhawk/">
+<link rel="icon" type="image/svg+xml" href="../favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ttyhawk">
+<meta property="og:title" content="ttyhawk: detecção de recursos do terminal em uma chamada minúscula">
+<meta property="og:description" content="Saiba se o terminal suporta cores, truecolor, unicode e hyperlinks, e detecte CI, em uma chamada. Respeita NO_COLOR e FORCE_COLOR. Zero dependências.">
+<meta property="og:url" content="https://kwy404.github.io/ttyhawk/pt/">
+<meta property="og:image" content="https://kwy404.github.io/ttyhawk/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ttyhawk: detecção de recursos do terminal em uma chamada minúscula">
+<meta property="og:locale" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ttyhawk: detecção de recursos do terminal em uma chamada minúscula">
+<meta name="twitter:description" content="Saiba se o terminal suporta cores, truecolor, unicode e hyperlinks, e detecte CI, em uma chamada. Respeita NO_COLOR e FORCE_COLOR. Zero dependências.">
+<meta name="twitter:image" content="https://kwy404.github.io/ttyhawk/og.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareSourceCode","name":"ttyhawk","description":"Saiba se o terminal suporta cores, truecolor, unicode e hyperlinks, e detecte CI, em uma chamada. Respeita NO_COLOR e FORCE_COLOR. Zero dependências.","url":"https://kwy404.github.io/ttyhawk/pt/","codeRepository":"https://github.com/kwy404/ttyhawk","programmingLanguage":"JavaScript","runtimePlatform":["Node.js","Bun","Deno"],"license":"https://opensource.org/licenses/MIT","version":"0.1.0","inLanguage":"pt-BR","author":{"@type":"Person","name":"Alexandre Kohler","url":"https://github.com/kwy404"}},{"@type":"FAQPage","inLanguage":"pt-BR","mainEntity":[{"@type":"Question","name":"Por que colorLevel é 0 nos meus logs de CI?","acceptedAnswer":{"@type":"Answer","text":"Os runners de CI não conectam um TTY ao seu processo. Defina FORCE_COLOR=1 (ou 2, 3) no job, como a maioria dos pipelines já faz para outras ferramentas."}},{"@type":"Question","name":"FORCE_COLOR realmente vence NO_COLOR?","acceptedAnswer":{"@type":"Answer","text":"Sim, como no Node. NO_COLOR é uma preferência geral do usuário e FORCE_COLOR normalmente é definido para um job ou um comando específico, então a configuração mais específica vence. Flags de linha de comando vencem as duas."}},{"@type":"Question","name":"Por que as flags de linha de comando vêm desligadas por padrão?","acceptedAnswer":{"@type":"Answer","text":"Uma biblioteca que lê process.argv reage a flags destinadas a outro programa. Passe argv: true apenas no ponto de entrada da sua CLI."}},{"@type":"Question","name":"Ele imprime códigos ANSI?","acceptedAnswer":{"@type":"Answer","text":"Não. Ele apenas detecta. Combine com qualquer biblioteca de cores, ou escreva os códigos de escape você mesmo."}},{"@type":"Question","name":"Posso usar no navegador?","acceptedAnswer":{"@type":"Answer","text":"Sim. Sem opções, ele informa que não há TTY nem cor e um tamanho de 80 por 24. O playground acima roda a biblioteca real no seu navegador."}}]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"ttyhawk","item":"https://kwy404.github.io/ttyhawk/"},{"@type":"ListItem","position":2,"name":"Português","item":"https://kwy404.github.io/ttyhawk/pt/"}]}]}</script>
+<script>
+  // Theme and first visit language, before first paint. Monsoon reads
+  // data-theme on <html>, and every custom color below follows it too.
+  (function () {
+    var d = document.documentElement;
+    try {
+      var t = localStorage.getItem('ttyhawk-theme');
+      if (t === 'dark' || t === 'light') d.setAttribute('data-theme', t);
+    } catch (e) {}
+    
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/monsooncss@0.2.0/dist/monsoon.min.css">
+<script src="https://cdn.jsdelivr.net/npm/voodoojs@1.1.0/dist/voodoo.full.min.js" defer></script>
+<style>
+/* tokens: light is the default, dark follows data-theme or the OS */
+:root {
+  --font-sans: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Hiragino Sans', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
+  --font-display: 'Bricolage Grotesque', Inter, system-ui, 'Hiragino Sans', 'Yu Gothic UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --amber: #f6a823; --rust: #c4501b; --mint: #34e3a4; --violet: #7c8cff; --pink: #e2489b;
+  color-scheme: light;
+  --bg: #f8f5ef; --bg-2: #f1ebe0; --bg-3: #fffaf2;
+  --ink: #131926; --muted: #556070; --faint: #7d8494;
+  --line: rgba(19, 25, 38, .1); --line-2: rgba(19, 25, 38, .17);
+  --card: rgba(255, 255, 255, .7); --card-solid: #ffffff; --card-hi: rgba(255, 255, 255, .96);
+  --accent: #b4430c; --accent-2: #0a7d56; --on-accent: #1d0c02;
+  --glow-a: rgba(246, 168, 35, .55); --glow-b: rgba(52, 227, 164, .42); --glow-c: rgba(124, 140, 255, .35); --glow-d: rgba(226, 72, 155, .25);
+  --shadow: 0 1px 2px rgba(30, 24, 10, .06), 0 12px 32px -12px rgba(60, 40, 10, .18);
+  --shadow-lg: 0 2px 6px rgba(30, 24, 10, .06), 0 40px 80px -30px rgba(80, 50, 10, .35);
+  --code-bg: #fffdf8; --code-bar: #f4efe6; --code-ink: #1f2433; --code-ln: #aaa498;
+  --sx-k: #b5480f; --sx-s: #0a7a53; --sx-n: #6b3fd1; --sx-f: #1d64c8; --sx-kw: #c2185b; --sx-c: #7f8593; --sx-pu: #6b7280;
+  --il-ink: #1b2232; --il-card: #ffffff; --il-muted: #8b93a5; --il-line: rgba(19, 25, 38, .15); --il-shadow: rgba(80, 50, 10, .28);
+  --grain-op: .05; --grain-blend: multiply;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --bg: #080d18; --bg-2: #0c1322; --bg-3: #0f1729;
+  --ink: #eef1f7; --muted: #9ca8be; --faint: #75819a;
+  --line: rgba(255, 255, 255, .08); --line-2: rgba(255, 255, 255, .14);
+  --card: rgba(18, 26, 44, .62); --card-solid: #101a2e; --card-hi: rgba(26, 36, 60, .9);
+  --accent: #f6a823; --accent-2: #34e3a4; --on-accent: #1d0c02;
+  --glow-a: rgba(246, 168, 35, .35); --glow-b: rgba(52, 227, 164, .28); --glow-c: rgba(124, 140, 255, .3); --glow-d: rgba(226, 72, 155, .2);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 16px 40px -16px rgba(0, 0, 0, .7);
+  --shadow-lg: 0 2px 8px rgba(0, 0, 0, .4), 0 50px 100px -30px rgba(0, 0, 0, .85);
+  --code-bg: #0b1222; --code-bar: #111a2e; --code-ink: #e6e9f0; --code-ln: #4b5873;
+  --sx-k: #ffb86b; --sx-s: #7ee2b8; --sx-n: #c3a6ff; --sx-f: #79c0ff; --sx-kw: #ff8fa3; --sx-c: #76829b; --sx-pu: #9aa5b8;
+  --il-ink: #e6e9f0; --il-card: #142036; --il-muted: #7d8aa3; --il-line: rgba(255, 255, 255, .16); --il-shadow: rgba(0, 0, 0, .65);
+  --grain-op: .07; --grain-blend: screen;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme=light]) {
+    color-scheme: dark;
+    --bg: #080d18; --bg-2: #0c1322; --bg-3: #0f1729;
+    --ink: #eef1f7; --muted: #9ca8be; --faint: #75819a;
+    --line: rgba(255, 255, 255, .08); --line-2: rgba(255, 255, 255, .14);
+    --card: rgba(18, 26, 44, .62); --card-solid: #101a2e; --card-hi: rgba(26, 36, 60, .9);
+    --accent: #f6a823; --accent-2: #34e3a4; --on-accent: #1d0c02;
+    --glow-a: rgba(246, 168, 35, .35); --glow-b: rgba(52, 227, 164, .28); --glow-c: rgba(124, 140, 255, .3); --glow-d: rgba(226, 72, 155, .2);
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 16px 40px -16px rgba(0, 0, 0, .7);
+    --shadow-lg: 0 2px 8px rgba(0, 0, 0, .4), 0 50px 100px -30px rgba(0, 0, 0, .85);
+    --code-bg: #0b1222; --code-bar: #111a2e; --code-ink: #e6e9f0; --code-ln: #4b5873;
+    --sx-k: #ffb86b; --sx-s: #7ee2b8; --sx-n: #c3a6ff; --sx-f: #79c0ff; --sx-kw: #ff8fa3; --sx-c: #76829b; --sx-pu: #9aa5b8;
+    --il-ink: #e6e9f0; --il-card: #142036; --il-muted: #7d8aa3; --il-line: rgba(255, 255, 255, .16); --il-shadow: rgba(0, 0, 0, .65);
+    --grain-op: .07; --grain-blend: screen;
+  }
+}
+
+/* base */
+html { scroll-behavior: smooth; scroll-padding-top: 80px; scrollbar-color: var(--line-2) transparent; scrollbar-width: thin; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 16px; line-height: 1.6; overflow-x: hidden; -webkit-font-smoothing: antialiased; transition: background-color .4s, color .4s; }
+::selection { background: rgba(246, 168, 35, .4); }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.035em; text-wrap: balance; margin: 0; }
+p { text-wrap: pretty; }
+code, pre, .mono { font-family: var(--font-mono); }
+a { color: inherit; }
+:focus-visible { outline: 2.5px solid var(--accent-2); outline-offset: 3px; border-radius: 10px; }
+.skip { position: absolute; left: 1rem; top: -5rem; z-index: 100; padding: .6rem 1rem; border-radius: 10px; background: var(--ink); color: var(--bg); transition: top .2s; }
+.skip:focus { top: 1rem; }
+.wrap { width: min(1200px, 100% - 2.5rem); margin-inline: auto; }
+.ico svg { width: 1.1em; height: 1.1em; display: inline-block; vertical-align: -0.18em; }
+.grain { position: relative; }
+.grain::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: var(--grain-op); mix-blend-mode: var(--grain-blend); background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+.glass { background: var(--card); border: 1px solid var(--line); backdrop-filter: blur(18px) saturate(1.5); -webkit-backdrop-filter: blur(18px) saturate(1.5); box-shadow: var(--shadow); }
+.eyebrow { display: inline-flex; align-items: center; gap: .5rem; font-family: var(--font-mono); font-size: .76rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); margin: 0; }
+.eyebrow::before { content: ''; width: 18px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--amber), var(--rust)); }
+.section { padding-block: clamp(4.5rem, 10vw, 8rem); position: relative; }
+.band { background: var(--bg-2); border-block: 1px solid var(--line); }
+.h2 { font-size: clamp(2.1rem, 5vw, 3.6rem); line-height: 1.02; font-weight: 800; margin: .9rem 0 1.1rem; }
+.lead { font-size: clamp(1.02rem, 1.4vw, 1.15rem); line-height: 1.7; color: var(--muted); max-width: 60ch; margin: 0; }
+.center { text-align: center; } .center .lead { margin-inline: auto; }
+.hl { background: linear-gradient(100deg, var(--amber), var(--rust) 40%, var(--pink) 70%, var(--violet)); -webkit-background-clip: text; background-clip: text; color: transparent; background-size: 220% 100%; animation: sheen 10s ease-in-out infinite alternate; }
+@keyframes sheen { to { background-position: 100% 0; } }
+
+/* header */
+.topbar { position: sticky; top: 0; z-index: 50; transition: background .3s, box-shadow .3s, border-color .3s; border-bottom: 1px solid transparent; }
+.topbar .wrap { display: flex; align-items: center; gap: 1rem; height: 76px; transition: height .3s; }
+.topbar.scrolled { background: color-mix(in oklab, var(--bg) 78%, transparent); backdrop-filter: blur(18px) saturate(1.6); -webkit-backdrop-filter: blur(18px) saturate(1.6); border-color: var(--line); box-shadow: 0 10px 30px -20px rgba(0,0,0,.35); }
+.topbar.scrolled .wrap { height: 60px; }
+.brand { display: flex; align-items: center; gap: .65rem; font-family: var(--font-display); font-weight: 800; font-size: 1.25rem; letter-spacing: -0.03em; text-decoration: none; }
+.brand .tile { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; box-shadow: 0 6px 16px -6px rgba(196, 80, 27, .6); overflow: hidden; flex: none; }
+.brand .tile svg { width: 36px; height: 36px; display: block; }
+.nav { display: flex; gap: .15rem; margin-left: auto; padding: .3rem; border-radius: 14px; }
+.nav a { text-decoration: none; padding: .42rem .8rem; border-radius: 10px; font-size: .9rem; font-weight: 500; color: var(--muted); transition: color .2s, background .2s; }
+.nav a:hover { color: var(--ink); background: var(--card-hi); }
+@media (max-width: 960px) { .nav { display: none; } .tools { margin-left: auto; } }
+.tools { display: flex; align-items: center; gap: .45rem; }
+.iconbtn { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; height: 40px; min-width: 40px; padding: 0 .7rem; border-radius: 12px; border: 1px solid var(--line-2); background: var(--card); color: var(--ink); cursor: pointer; font: inherit; font-size: .88rem; font-weight: 600; text-decoration: none; transition: transform .2s, background .2s; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.iconbtn:hover { transform: translateY(-1px); background: var(--card-hi); }
+.gh-label { display: none; } @media (min-width: 620px) { .gh-label { display: inline; } }
+
+/* menus, listboxes and other custom controls */
+.pop { position: relative; }
+.popover { position: absolute; right: 0; top: calc(100% + 8px); min-width: 12.5rem; padding: .4rem; border-radius: 16px; z-index: 60; list-style: none; margin: 0; background: var(--card-solid); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); max-height: 19rem; overflow: auto; }
+.popover.left { left: 0; right: auto; width: 100%; }
+.opt { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .55rem .7rem; border-radius: 10px; cursor: pointer; font-size: .9rem; text-decoration: none; color: var(--ink); }
+.opt.active, .opt:hover, .opt:focus { background: rgba(246, 168, 35, .2); outline: none; }
+.opt .tick { opacity: 0; color: var(--accent); }
+.opt[aria-selected=true] .tick, .opt[aria-current=page] .tick { opacity: 1; }
+.select { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: .5rem; height: 44px; padding: 0 .85rem; border-radius: 13px; border: 1px solid var(--line-2); background: var(--card-solid); color: var(--ink); font: inherit; font-size: .92rem; cursor: pointer; text-align: left; }
+.select:hover { border-color: rgba(246, 168, 35, .7); }
+.chev { transition: transform .25s; display: inline-flex; }
+[aria-expanded=true] .chev { transform: rotate(180deg); }
+.seg { display: flex; flex-wrap: wrap; gap: 3px; padding: 4px; border-radius: 13px; background: color-mix(in oklab, var(--ink) 6%, transparent); border: 1px solid var(--line); }
+.seg button { flex: 1 1 auto; min-width: 2.6rem; height: 34px; padding: 0 .6rem; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font: inherit; font-size: .8rem; font-family: var(--font-mono); cursor: pointer; transition: background .2s, color .2s; }
+.seg button:hover { color: var(--ink); }
+.seg button[aria-checked=true] { background: var(--card-solid); color: var(--ink); box-shadow: 0 2px 10px -3px rgba(0,0,0,.25), inset 0 0 0 1px var(--line); }
+.sw { position: relative; flex: none; width: 48px; height: 28px; border-radius: 999px; border: 1px solid var(--line-2); background: color-mix(in oklab, var(--ink) 14%, transparent); cursor: pointer; transition: background .25s; }
+.sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.3); transition: transform .25s cubic-bezier(.3,1.4,.5,1); }
+.sw[aria-checked=true] { background: linear-gradient(135deg, var(--mint), #13a873); border-color: transparent; }
+.sw[aria-checked=true]::after { transform: translateX(20px); }
+
+/* buttons */
+.cta { display: inline-flex; align-items: center; gap: .55rem; height: 52px; padding: 0 1.4rem; border-radius: 15px; text-decoration: none; font-weight: 600; font-size: 1rem; transition: transform .2s, box-shadow .2s; color: var(--ink); }
+.cta:hover { transform: translateY(-2px); }
+.cta.primary { background: linear-gradient(135deg, #ffc65a, var(--amber) 35%, #e07a26); color: var(--on-accent); box-shadow: 0 14px 34px -12px rgba(196, 80, 27, .75), inset 0 1px 0 rgba(255,255,255,.5); }
+.cta.primary:hover { box-shadow: 0 20px 44px -12px rgba(196, 80, 27, .85), inset 0 1px 0 rgba(255,255,255,.5); }
+.cta.secondary { background: var(--card-solid); border: 1px solid var(--line-2); box-shadow: var(--shadow); }
+.install { display: inline-flex; align-items: center; gap: .6rem; padding: .35rem .35rem .35rem 1rem; border-radius: 15px; max-width: 100%; }
+.install code { font-size: .95rem; white-space: nowrap; }
+.install code .p { color: var(--accent-2); }
+.btn-copy { display: inline-flex; align-items: center; gap: .4rem; height: 38px; padding: 0 .85rem; border-radius: 11px; border: 0; cursor: pointer; font: inherit; font-size: .85rem; font-weight: 600; background: var(--ink); color: var(--bg); transition: background .2s, transform .2s; }
+.btn-copy:hover { transform: scale(1.03); }
+.btn-copy.done { background: var(--mint); color: #06281b; }
+
+/* hero */
+.hero { position: relative; overflow: hidden; padding-bottom: clamp(4rem, 9vw, 7rem); isolation: isolate; margin-top: -76px; padding-top: calc(76px + clamp(2rem, 5vw, 4.5rem)); }
+.aurora { position: absolute; inset: -30% -10% -10%; z-index: -2; filter: blur(70px) saturate(1.3); }
+.aurora span { position: absolute; border-radius: 50%; animation: drift 24s ease-in-out infinite alternate; }
+.aurora span:nth-child(1) { width: 48vw; height: 48vw; left: -6%; top: 12%; background: radial-gradient(circle, var(--glow-a), transparent 66%); }
+.aurora span:nth-child(2) { width: 44vw; height: 44vw; right: -4%; top: 4%; background: radial-gradient(circle, var(--glow-b), transparent 66%); animation-duration: 28s; }
+.aurora span:nth-child(3) { width: 34vw; height: 34vw; left: 42%; top: 40%; background: radial-gradient(circle, var(--glow-c), transparent 66%); animation-duration: 32s; }
+.aurora span:nth-child(4) { width: 26vw; height: 26vw; left: 22%; top: 55%; background: radial-gradient(circle, var(--glow-d), transparent 66%); animation-duration: 36s; }
+@keyframes drift { 0% { transform: translate(0,0) scale(1); } 50% { transform: translate(5vw, -3vw) scale(1.15); } 100% { transform: translate(-4vw, 4vw) scale(.92); } }
+.gridbg { position: absolute; inset: 0; z-index: -1; background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 56px 56px; mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, #000 20%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 35%, #000 20%, transparent 75%); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr); gap: clamp(2rem, 4vw, 3.5rem); align-items: center; }
+@media (max-width: 1020px) { .hero-grid { grid-template-columns: minmax(0, 1fr); } }
+.badge-new { display: inline-flex; align-items: center; gap: .55rem; padding: .3rem .85rem .3rem .3rem; border-radius: 999px; font-size: .86rem; color: var(--muted); text-decoration: none; max-width: 100%; }
+.badge-new b { padding: .18rem .6rem; border-radius: 999px; background: linear-gradient(135deg, var(--mint), #13a873); color: #052417; font-size: .75rem; flex: none; }
+.hero h1 { font-size: clamp(2.5rem, 5.4vw, 4.6rem); line-height: .98; font-weight: 800; margin: 1.3rem 0 1.4rem; letter-spacing: -0.045em; }
+.hero .lead { font-size: clamp(1.05rem, 1.5vw, 1.2rem); }
+.hero-ctas { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: 2rem; }
+.trust { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: 1.8rem; font-size: .85rem; color: var(--faint); }
+.chip { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .65rem; border-radius: 999px; font-family: var(--font-mono); font-size: .76rem; color: var(--muted); background: var(--card); border: 1px solid var(--line); }
+.chip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
+.stage { position: relative; perspective: 1600px; --px: 0; --py: 0; padding-top: 6rem; }
+.beam { position: absolute; left: 50%; top: 55%; width: 115%; aspect-ratio: 1; transform: translate(-50%, -50%); background: conic-gradient(from 200deg, transparent, var(--glow-a), transparent 25%, var(--glow-b), transparent 55%, var(--glow-c), transparent 80%); filter: blur(60px); opacity: .9; z-index: -1; animation: rot 30s linear infinite; border-radius: 50%; }
+@keyframes rot { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.window { position: relative; border-radius: 20px; background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line-2); box-shadow: var(--shadow-lg); }
+.window > .clip { border-radius: 20px; overflow: hidden; }
+.hero .window.main { transform: rotateY(calc(-9deg + var(--px) * 4deg)) rotateX(calc(4deg - var(--py) * 4deg)); transition: transform .25s ease-out; margin-right: 1.5rem; }
+@media (max-width: 1020px) { .hero .window.main { transform: none; margin-right: 0; } }
+.winbar { display: flex; align-items: center; gap: .45rem; padding: .7rem .95rem; background: var(--code-bar); border-bottom: 1px solid var(--line); font-size: .78rem; color: var(--faint); }
+.winbar i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: none; }
+.winbar .t { margin-left: .5rem; font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.winbar .live { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; font-family: var(--font-mono); color: var(--accent-2); flex: none; }
+.winbar .live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 10px var(--mint); animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.window pre { margin: 0; padding: 1rem 1.1rem 1.2rem; font-size: .82rem; line-height: 1.7; white-space: pre-wrap; word-break: break-word; background: none; color: inherit; }
+.k { color: var(--sx-k); } .s { color: var(--sx-s); } .n { color: var(--sx-n); } .c { color: var(--sx-c); } .f { color: var(--sx-f); } .kw { color: var(--sx-kw); } .pu { color: var(--sx-pu); }
+.scen { display: flex; flex-wrap: wrap; gap: .35rem; padding: .75rem .95rem .95rem; border-top: 1px dashed var(--line-2); }
+.scen button { height: 30px; padding: 0 .75rem; border-radius: 999px; border: 1px solid var(--line-2); background: transparent; color: var(--muted); font: inherit; font-size: .75rem; font-family: var(--font-mono); cursor: pointer; transition: background .2s, color .2s; }
+.scen button:hover { color: var(--ink); }
+.scen button[aria-checked=true] { background: var(--ink); color: var(--bg); border-color: transparent; }
+.hawk-perch { position: absolute; right: 1.5rem; top: -9.2rem; width: clamp(140px, 13vw, 180px); height: auto; z-index: 3; translate: calc(var(--px) * -12px) calc(var(--py) * -8px); transition: translate .25s ease-out; filter: drop-shadow(0 18px 20px var(--il-shadow)); }
+@media (max-width: 1020px) { .hawk-perch { width: 140px; top: -8.4rem; right: 1rem; } }
+.floaty { position: absolute; z-index: 4; padding: .75rem .9rem; border-radius: 16px; font-size: .78rem; transition: translate .25s ease-out; }
+.floaty .lbl { font-family: var(--font-mono); color: var(--faint); font-size: .7rem; display: block; margin-bottom: .35rem; white-space: nowrap; }
+.floaty.a { left: -2.5rem; top: 2.5rem; translate: calc(var(--px) * 22px) calc(var(--py) * 16px); animation: bob 7s ease-in-out infinite; }
+.floaty.b { right: -1.6rem; top: 52%; translate: calc(var(--px) * 30px) calc(var(--py) * 20px); animation: bob 8s ease-in-out -2s infinite; }
+@keyframes bob { 50% { transform: translateY(-8px); } }
+@media (max-width: 1020px) { .floaty.a { left: 0; top: 2rem; } .floaty.b { left: auto; top: auto; right: 0; bottom: -2.2rem; } }
+@media (max-width: 560px) { .floaty { display: none; } }
+.bar16 { display: flex; gap: 2px; width: 150px; height: 12px; border-radius: 4px; overflow: hidden; }
+.bar16 i { flex: 1; }
+.th-cursor { animation: blink 1.2s steps(1) infinite; }
+@keyframes blink { 50% { opacity: .35; } }
+
+/* stats strip */
+.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-radius: 22px; overflow: hidden; margin-top: clamp(3.5rem, 7vw, 5rem); }
+.strip > div { padding: 1.3rem 1.4rem; border-right: 1px solid var(--line); display: flex; gap: .9rem; align-items: center; }
+.strip > div:last-child { border-right: 0; }
+.strip .tileico { width: 44px; height: 44px; border-radius: 13px; }
+.strip .tileico svg { width: 20px; height: 20px; }
+.strip b { display: block; font-family: var(--font-display); font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; }
+.strip span.l { font-size: .84rem; color: var(--muted); }
+@media (max-width: 860px) { .strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .strip > div:nth-child(2) { border-right: 0; } .strip > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); } }
+@media (max-width: 420px) { .strip > div { padding: 1rem; } .strip .tileico { display: none; } }
+
+/* playground */
+.pg { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: 1.4rem; align-items: start; margin-top: 2.6rem; }
+@media (max-width: 980px) { .pg { grid-template-columns: minmax(0, 1fr); } }
+.panel { border-radius: 24px; padding: 1.3rem; }
+.field { margin-bottom: 1rem; }
+.field > .lbl { display: block; font-size: .74rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: .45rem; }
+.switchrow { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-top: 1px solid var(--line); }
+.switchrow small { display: block; color: var(--faint); font-size: .76rem; }
+.editor { position: relative; display: grid; grid-template-columns: 2.3rem 1fr; border-radius: 13px; border: 1px solid var(--line-2); background: var(--code-bg); overflow: hidden; font-family: var(--font-mono); font-size: .8rem; line-height: 1.6; }
+.editor:focus-within { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(52, 227, 164, .25); }
+.gutter { padding: .55rem .45rem; text-align: right; color: var(--code-ln); background: var(--code-bar); user-select: none; white-space: pre; }
+.code-area { position: relative; }
+.code-area pre, .code-area textarea { margin: 0; padding: .55rem .7rem; font: inherit; line-height: inherit; white-space: pre; overflow: hidden; min-height: 5.4rem; tab-size: 2; }
+.code-area pre { position: absolute; inset: 0; pointer-events: none; color: var(--code-ink); }
+.code-area textarea { position: relative; display: block; width: 100%; box-sizing: border-box; resize: none; border: 0; outline: 0; background: transparent; color: transparent; caret-color: var(--accent-2); appearance: none; -webkit-appearance: none; }
+.code-area textarea::placeholder { color: var(--code-ln); }
+.code-area textarea::selection { background: rgba(52, 227, 164, .3); color: transparent; }
+.out { display: grid; gap: 1.2rem; }
+.term { border-radius: 22px; overflow: hidden; background: #0a0f1c; color: #e6e9f0; box-shadow: var(--shadow-lg); border: 1px solid var(--line-2); }
+.term .winbar { background: #121a2c; border-color: rgba(255,255,255,.06); color: #7d8aa3; }
+.term pre { margin: 0; padding: 1rem 1.15rem 1.2rem; font-size: .83rem; line-height: 1.65; white-space: pre-wrap; word-break: break-word; }
+.term .k { color: #ffb86b; } .term .s { color: #7ee2b8; } .term .n { color: #c3a6ff; } .term .c { color: #7d8aa3; } .term .pu { color: #9aa5b8; }
+.badges { display: flex; flex-wrap: wrap; gap: .45rem; padding: 0 1.15rem 1.1rem; }
+.cap { display: inline-flex; align-items: center; gap: .4rem; padding: .3rem .6rem; border-radius: 9px; font-family: var(--font-mono); font-size: .74rem; background: rgba(255,255,255,.06); color: #e6e9f0; }
+.cap.on { background: rgba(52,227,164,.15); color: #8ff0c8; } .cap.off { color: #8b96aa; }
+.swatches { display: flex; gap: 2px; height: 16px; border-radius: 4px; overflow: hidden; margin: .2rem 0; }
+.swatches i { flex: 1; }
+.lnk { color: #79c0ff; text-decoration: underline dotted; text-underline-offset: 3px; }
+.envlist { font-family: var(--font-mono); font-size: .78rem; display: flex; flex-wrap: wrap; gap: .35rem; }
+.envlist span { padding: .24rem .55rem; border-radius: 8px; background: color-mix(in oklab, var(--ink) 6%, transparent); border: 1px solid var(--line); }
+.envlist span.hot { background: rgba(246, 168, 35, .22); border-color: rgba(246, 168, 35, .5); }
+.resetbtn { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .84rem; cursor: pointer; display: inline-flex; gap: .4rem; align-items: center; padding: .35rem .55rem; border-radius: 9px; }
+.resetbtn:hover { color: var(--ink); background: var(--card-hi); }
+
+/* icon tiles */
+.tileico { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; color: #fff; position: relative; flex: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -8px 16px rgba(0,0,0,.14), 0 10px 22px -10px var(--tone, rgba(196,80,27,.8)); background: linear-gradient(145deg, var(--t1, #ffc65a), var(--t2, #d0581c)); transition: transform .3s cubic-bezier(.3,1.4,.5,1); }
+.tileico svg { width: 24px; height: 24px; position: relative; z-index: 1; filter: drop-shadow(0 1px 1px rgba(0,0,0,.25)); }
+.tileico::after { content: ''; position: absolute; inset: 1px; border-radius: inherit; background: radial-gradient(circle at 30% 18%, rgba(255,255,255,.5), transparent 55%); pointer-events: none; }
+.t-mint { --t1: #6ff0c0; --t2: #11936a; --tone: rgba(18,155,106,.7); }
+.t-violet { --t1: #a7b2ff; --t2: #5262dc; --tone: rgba(86,100,224,.7); }
+.t-pink { --t1: #ff8cc6; --t2: #c42c7d; --tone: rgba(196,44,125,.7); }
+.t-sky { --t1: #8fd3ff; --t2: #2a7fd4; --tone: rgba(42,127,212,.7); }
+*:hover > .tileico { transform: translateY(-2px) rotate(-5deg) scale(1.05); }
+
+/* why: four rulebooks fan into one */
+.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(2rem, 5vw, 5rem); align-items: center; }
+@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+.points { list-style: none; padding: 0; margin: 2rem 0 0; display: grid; gap: 1.4rem; }
+.points li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 1rem; }
+.points h3 { font-size: 1.12rem; font-weight: 700; margin-bottom: .25rem; letter-spacing: -0.02em; }
+.points p { margin: 0; color: var(--muted); font-size: .95rem; }
+.fan { position: relative; height: 440px; }
+.fan .book { position: absolute; width: 200px; padding: 1rem 1.1rem; border-radius: 18px; font-family: var(--font-mono); font-size: .74rem; line-height: 1.6; color: var(--muted); background: var(--card-solid); }
+.fan .book b { display: block; font-family: var(--font-display); font-size: 1rem; color: var(--ink); letter-spacing: -0.02em; margin-bottom: .35rem; }
+.fan .book:nth-child(1) { left: 0; top: 10px; rotate: -8deg; }
+.fan .book:nth-child(2) { left: 6%; top: 128px; rotate: 4deg; }
+.fan .book:nth-child(3) { left: 1%; top: 236px; rotate: -3deg; }
+.fan .book:nth-child(4) { left: 8%; top: 336px; rotate: 6deg; }
+.fan .arrow { position: absolute; left: 225px; right: 230px; top: 50%; height: 2px; background: repeating-linear-gradient(90deg, var(--accent) 0 8px, transparent 8px 14px); opacity: .7; }
+.fan .arrow::after { content: ''; position: absolute; right: -2px; top: -5px; border: 6px solid transparent; border-left: 9px solid var(--accent); }
+.fan .one { position: absolute; right: 0; top: 50%; translate: 0 -50%; width: 220px; padding: 1.1rem 1.1rem 1.2rem; border-radius: 26px; background: linear-gradient(160deg, #1b2540, #0a0f1d); color: #eef1f7; box-shadow: var(--shadow-lg), 0 0 0 1px rgba(255,255,255,.08), 0 0 80px -10px var(--glow-a); --il-ink: #e6e9f0; --il-card: #142036; --il-muted: #7d8aa3; --il-line: rgba(255,255,255,.16); --il-shadow: rgba(0,0,0,.65); }
+.fan .one svg { width: 100%; height: auto; display: block; }
+.fan .one p { margin: .5rem 0 0; font-family: var(--font-mono); font-size: .78rem; color: #b6c0d2; text-align: center; }
+.fan .x { color: #e5484d; text-decoration: line-through; text-decoration-thickness: 1.5px; } .fan .v { color: #34e3a4; }
+@media (max-width: 1100px) and (min-width: 901px) { .fan .book { width: 170px; } .fan .arrow { left: 190px; } .fan .one { width: 190px; } }
+@media (max-width: 600px) { .fan { height: auto; display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; } .fan .book, .fan .one { position: static; rotate: none; translate: none; width: auto; } .fan .one { grid-column: 1 / -1; max-width: 260px; margin: .6rem auto 0; } .fan .arrow { display: none; } }
+
+/* bento */
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.1rem; margin-top: 2.8rem; }
+.bento .cell { position: relative; border-radius: 26px; padding: 1.5rem; overflow: hidden; display: flex; flex-direction: column; gap: .3rem; transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s; background: var(--card-solid); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.bento .cell:hover { transform: translateY(-5px); box-shadow: var(--shadow-lg); }
+.bento .cell::before { content: ''; position: absolute; inset: -1px; border-radius: inherit; background: radial-gradient(420px 200px at var(--gx, 20%) -10%, var(--gc, var(--glow-a)), transparent 60%); opacity: .45; pointer-events: none; }
+.bento h3 { font-size: 1.25rem; font-weight: 700; margin-top: .9rem; letter-spacing: -0.025em; position: relative; }
+.bento p { margin: 0; color: var(--muted); font-size: .94rem; position: relative; }
+.bento .art { margin-top: auto; padding-top: 1.2rem; position: relative; }
+.bento .art svg { width: 100%; max-height: 180px; height: auto; display: block; }
+.c-4 { grid-column: span 4; --gx: 80%; } .c-3 { grid-column: span 3; --gx: 70%; } .c-2 { grid-column: span 2; } .c-6 { grid-column: span 6; --gx: 50%; }
+.g-mint { --gc: var(--glow-b); } .g-violet { --gc: var(--glow-c); } .g-pink { --gc: var(--glow-d); }
+@media (max-width: 980px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); } .c-4, .c-3, .c-6 { grid-column: span 2; } .c-2 { grid-column: span 1; } }
+@media (max-width: 620px) { .bento { grid-template-columns: minmax(0, 1fr); } .c-4, .c-3, .c-2, .c-6 { grid-column: span 1; } }
+.resize { position: relative; height: 140px; border-radius: 14px; background: color-mix(in oklab, var(--ink) 4%, transparent); overflow: hidden; border: 1px solid var(--line); }
+.resize .frame { position: absolute; left: 12px; top: 12px; border: 2px dashed var(--accent); border-radius: 10px; display: grid; place-items: center; font-family: var(--font-mono); font-size: .8rem; color: var(--accent); animation: grow 6s ease-in-out infinite; background: rgba(246, 168, 35, .08); width: 66%; height: 66%; }
+@keyframes grow { 0%, 100% { width: 46%; height: 55%; } 50% { width: 88%; height: 78%; } }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.mini-code { margin: 0; padding: 1rem 1.1rem; border-radius: 16px; background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line); font-size: .8rem; line-height: 1.7; overflow-x: auto; }
+
+/* precedence */
+.ladder { list-style: none; padding: 0; margin: 0; display: grid; gap: .8rem; counter-reset: r; position: relative; }
+.ladder::before { content: ''; position: absolute; left: 25px; top: 20px; bottom: 20px; width: 2px; background: linear-gradient(var(--amber), var(--pink), var(--mint)); opacity: .55; }
+.ladder li { counter-increment: r; position: relative; display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 1.1rem; align-items: center; }
+.ladder li::before { content: counter(r); display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; font-family: var(--font-display); font-weight: 800; font-size: 1.15rem; background: linear-gradient(145deg, #ffc65a, #d0581c); color: var(--on-accent); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 10px 22px -10px rgba(196,80,27,.8); z-index: 1; }
+.ladder li > div { padding: 1rem 1.2rem; border-radius: 18px; font-size: .95rem; }
+.sticky { position: sticky; top: 110px; }
+@media (max-width: 900px) { .sticky { position: static; } }
+
+/* code tabs */
+.tablist { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 3px; padding: 4px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); margin-bottom: 1rem; }
+.tab { height: 38px; padding: 0 1rem; border-radius: 10px; border: 0; background: transparent; color: var(--muted); font: inherit; font-size: .9rem; font-weight: 500; cursor: pointer; }
+.tab:hover { color: var(--ink); }
+.tab[aria-selected=true] { background: var(--ink); color: var(--bg); }
+.wincopy { margin-left: auto; display: inline-flex; align-items: center; gap: .35rem; height: 28px; padding: 0 .6rem; border-radius: 8px; border: 1px solid var(--line-2); background: var(--card-solid); color: var(--muted); font: inherit; font-size: .74rem; cursor: pointer; }
+.wincopy:hover { color: var(--ink); }
+.wincopy.done { background: var(--mint); color: #06281b; border-color: transparent; }
+.codebox pre { overflow-x: auto; white-space: pre; padding: 1rem 1.1rem 1.2rem 0; }
+.codebox .ln { display: block; padding-left: 3.6rem; position: relative; min-height: 1.7em; }
+.codebox .ln::before { content: attr(data-n); position: absolute; left: 0; width: 2.5rem; text-align: right; color: var(--code-ln); user-select: none; }
+.codebox .ln:hover { background: rgba(246, 168, 35, .08); }
+
+/* tables */
+.tblwrap { overflow-x: auto; border-radius: 22px; background: var(--card-solid); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.tbl { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.tbl th, .tbl td { text-align: left; padding: .8rem 1rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tbl tr:last-child td, .tbl tr:last-child th { border-bottom: 0; }
+.tbl thead th { font-size: .74rem; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
+.tbl tbody th { font-weight: 500; }
+.tbl td code { font-size: .8rem; }
+.matrix { min-width: 760px; }
+.diff { min-width: 600px; }
+.matrix th:not(:first-child), .matrix td:not(:first-child) { text-align: center; }
+.matrix .us { background: rgba(246, 168, 35, .12); box-shadow: inset 1px 0 0 rgba(246, 168, 35, .35), inset -1px 0 0 rgba(246, 168, 35, .35); }
+.matrix thead .us { color: var(--accent); font-family: var(--font-display); font-size: 1rem; letter-spacing: -0.01em; text-transform: none; }
+.mk { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; }
+.mk svg { width: 16px; height: 16px; }
+.mk.yes { background: rgba(52, 227, 164, .2); color: var(--accent-2); }
+.mk.no { background: rgba(229, 72, 77, .13); color: #d0353b; }
+.mk.part { background: rgba(246, 168, 35, .2); color: var(--accent); font-weight: 800; }
+.mk.na { color: var(--faint); }
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .8rem; color: var(--muted); margin-top: .9rem; align-items: center; }
+.legend .mk { width: 22px; height: 22px; margin-right: .3rem; vertical-align: middle; }
+.legend .mk svg { width: 13px; height: 13px; }
+.tag-ours { color: var(--accent-2); font-weight: 600; }
+
+/* benchmarks */
+.bgroup + .bgroup { margin-top: 1.6rem; }
+.bgroup h3 { font-size: .78rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .1em; color: var(--faint); margin-bottom: .7rem; }
+.brow { display: grid; grid-template-columns: minmax(0, 270px) minmax(0, 1fr) 90px; gap: 1rem; align-items: center; padding: .35rem 0; font-size: .86rem; }
+.brow .name { font-family: var(--font-mono); font-size: .74rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brow.ours .name { color: var(--ink); font-weight: 600; }
+.brow .track { display: block; height: 14px; border-radius: 99px; background: color-mix(in oklab, var(--ink) 7%, transparent); overflow: hidden; }
+.brow .fill { display: block; height: 100%; width: 0; border-radius: 99px; background: color-mix(in oklab, var(--ink) 30%, transparent); transition: width 1.4s cubic-bezier(.2,.8,.2,1); }
+.brow.ours .fill { background: linear-gradient(90deg, #ffc65a, #d0581c); box-shadow: 0 0 16px -2px var(--glow-a); }
+.reveal.in .fill { width: var(--w); }
+.brow .val { font-family: var(--font-mono); font-size: .78rem; text-align: right; }
+@media (max-width: 560px) { .brow { grid-template-columns: minmax(0, 1fr) 84px; gap: .3rem 1rem; } .brow .track { grid-column: 1 / -1; grid-row: 2; } }
+
+/* size, compat, faq */
+.bench-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.4fr); gap: clamp(2rem, 4vw, 4rem); align-items: start; }
+@media (max-width: 980px) { .bench-grid { grid-template-columns: minmax(0, 1fr); } }
+.bigsize { font-family: var(--font-display); font-size: clamp(4.5rem, 13vw, 9rem); font-weight: 800; line-height: .9; letter-spacing: -0.06em; }
+.bigsize small { font-size: .35em; letter-spacing: -0.02em; margin-left: .2rem; }
+.minis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin-top: 1.6rem; }
+.minis > div { padding: 1rem; border-radius: 18px; }
+.minis b { display: block; font-family: var(--font-display); font-size: 1.6rem; font-weight: 800; letter-spacing: -0.03em; }
+.minis span { font-size: .8rem; color: var(--muted); }
+@media (max-width: 420px) { .minis { grid-template-columns: minmax(0, 1fr); } }
+.compat { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-top: 2.4rem; }
+@media (max-width: 900px) { .compat { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .compat { grid-template-columns: minmax(0, 1fr); } }
+.compat > div { padding: 1.4rem; border-radius: 22px; background: var(--card-solid); border: 1px solid var(--line); box-shadow: var(--shadow); transition: transform .3s, box-shadow .3s; }
+.compat > div:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
+.compat h3 { font-size: 1.15rem; margin: 1rem 0 .3rem; }
+.compat p { margin: 0; color: var(--muted); font-size: .88rem; }
+.faq { display: grid; gap: .7rem; max-width: 880px; margin: 2.4rem auto 0; }
+.faq-item { border-radius: 18px; overflow: hidden; background: var(--card-solid); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.faq-q { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.15rem 1.3rem; background: transparent; border: 0; color: var(--ink); font: inherit; font-weight: 600; font-size: 1.02rem; text-align: left; cursor: pointer; }
+.faq-q .chev { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in oklab, var(--ink) 6%, transparent); flex: none; }
+.faq-a { padding: 0 1.3rem 1.2rem; color: var(--muted); line-height: 1.7; }
+
+/* closing band and footer */
+.closing { position: relative; border-radius: 32px; padding: clamp(2.2rem, 6vw, 4.5rem); overflow: hidden; background: radial-gradient(700px 400px at 85% 10%, rgba(52,227,164,.32), transparent 60%), radial-gradient(800px 500px at 0% 100%, rgba(246,168,35,.42), transparent 60%), linear-gradient(150deg, #19233a, #0a0f1d); color: #f4f1ea; box-shadow: var(--shadow-lg); isolation: isolate; --il-ink: #e6e9f0; --il-card: #142036; --il-muted: #7d8aa3; --il-line: rgba(255,255,255,.16); --il-shadow: rgba(0,0,0,.65); --grain-blend: screen; }
+.closing h2 { font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 800; line-height: 1.02; max-width: 15ch; }
+.closing p { color: #b6c0d2; max-width: 44ch; font-size: 1.08rem; margin: 1rem 0 0; }
+.closing .fly { position: absolute; right: 1%; top: 50%; translate: 0 -50%; width: min(42%, 440px); height: auto; z-index: -1; animation: glide 9s ease-in-out infinite; }
+@keyframes glide { 50% { transform: translate(-14px, 12px) rotate(-3deg); } }
+@media (max-width: 760px) { .closing .fly { position: relative; translate: none; width: 80%; right: auto; top: auto; margin: -1rem auto 1rem; display: block; } }
+.closing .install { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); color: #f4f1ea; }
+.closing .btn-copy { background: #f4f1ea; color: #0a0f1d; }
+.closing .btn-copy.done { background: var(--mint); }
+.foot { padding-block: 4rem 2.5rem; }
+.foot-grid { display: grid; grid-template-columns: 1.7fr 1fr 1fr 1fr; gap: 2.2rem; }
+@media (max-width: 860px) { .foot-grid { grid-template-columns: 1fr 1fr; } .foot-grid > div:first-child { grid-column: 1 / -1; } }
+.foot a { color: var(--muted); text-decoration: none; transition: color .2s; } .foot a:hover { color: var(--ink); }
+.foot .brand { color: var(--ink); }
+.foot strong { font-family: var(--font-display); font-size: .95rem; letter-spacing: -0.01em; }
+.foot ul { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .55rem; font-size: .92rem; }
+.foot ul .ico { display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; margin-right: .35rem; background: var(--card-solid); border: 1px solid var(--line); vertical-align: middle; }
+.foot ul .ico svg { width: 14px; height: 14px; vertical-align: 0; }
+.foot-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--line); font-size: .85rem; color: var(--faint); }
+
+/* reveal and motion */
+.reveal { opacity: 0; transform: translateY(22px); transition: opacity .8s cubic-bezier(.2,.8,.2,1), transform .8s cubic-bezier(.2,.8,.2,1); transition-delay: calc(var(--i, 0) * 70ms); }
+.reveal.in { opacity: 1; transform: none; }
+.spin { animation: spin 1.2s linear infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .reveal { opacity: 1; transform: none; }
+  .reveal .fill { width: var(--w); }
+}
+[v-cloak] { visibility: hidden; }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Pular para o conteúdo</a>
+
+<header class="topbar" id="top">
+  <div class="wrap">
+    <a class="brand" href="../" aria-label="ttyhawk"><span class="tile"><svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#0d1424"/><path d="M23 41 L31 44 L22 59 L14 56 Z" fill="#c4501b"/><rect class="th-cursor" x="12" y="45" width="40" height="9" rx="1.5" fill="#34e3a4"/><path d="M33 40 h3 v6 h-3 Z M39 39 h3 v7 h-3 Z" fill="#f6a823"/><path d="M33 19 L48 20 L47 31 L41 41 L30 43 L26 33 Z" fill="#f6a823"/><path d="M41 24 L47 25 L45 33 L40 40 L37 34 Z" fill="#ffe6b8"/><path d="M29 21 L40 26 L36 39 L21 51 L23 35 Z" fill="#c4501b"/><path d="M33 12 L44 8 L50 13 L48 21 L37 22 Z" fill="#f6a823"/><path d="M48 12 L56 15 L53 21 L50 19 L48 20 Z" fill="#c4501b"/><path d="M40 11 L48 12 L46 14 L41 14 Z" fill="#0d1424"/><circle cx="44.5" cy="15.5" r="1.9" fill="#0d1424"/><circle cx="45.1" cy="14.9" r="0.6" fill="#ffe6b8"/></svg></span><span>ttyhawk</span></a>
+    <nav class="nav glass" aria-label="Primary">
+      <a href="#playground">Playground</a>
+      <a href="#features">Recursos</a>
+      <a href="#rules">Regras</a>
+      <a href="#api">API</a>
+      <a href="#bench">Benchmarks</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="tools">
+      <div class="pop" v-component="lang-menu" v-cloak>
+        <button class="iconbtn" type="button" id="lang-btn" aria-haspopup="menu" :aria-expanded="String(open)" aria-controls="lang-list" @click="toggle()" @keydown="btnKey($event)" aria-label="Idioma">
+          <span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-globe" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg></span><span>PT</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span>
+        </button>
+        <ul class="popover" id="lang-list" role="menu" aria-labelledby="lang-btn" v-show="open" @keydown="menuKey($event)" @outside="open = false">
+          <li role="none"><a role="menuitem" class="opt" tabindex="-1" href="../" hreflang="en" lang="en" @click="remember('en')"><span>English</span><span class="ico tick"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></a></li><li role="none"><a role="menuitem" class="opt" tabindex="-1" href="./" hreflang="pt" lang="pt" aria-current="page" @click="remember('pt')"><span>Português</span><span class="ico tick"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></a></li><li role="none"><a role="menuitem" class="opt" tabindex="-1" href="../es/" hreflang="es" lang="es" @click="remember('es')"><span>Español</span><span class="ico tick"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></a></li><li role="none"><a role="menuitem" class="opt" tabindex="-1" href="../ja/" hreflang="ja" lang="ja" @click="remember('ja')"><span>日本語</span><span class="ico tick"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></a></li>
+        </ul>
+      </div>
+      <div v-component="theme-toggle" v-cloak>
+        <button class="iconbtn" type="button" role="switch" :aria-checked="String(dark)" aria-label="Alternar modo escuro" @click="flip()">
+          <span class="ico" v-show="dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-moon" aria-hidden="true"><path d="M11.44 3.5A9 9 0 1 0 20.46 13.34A7 7 0 0 1 11.44 3.5Z"/><path d="M17 4.5Q17.3 6.7 19.5 7Q17.3 7.3 17 9.5Q16.7 7.3 14.5 7Q16.7 6.7 17 4.5Z"/></svg></span><span class="ico" v-show="!dark"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-sun" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 4.5L12 2"/><path d="M19.5 12L22 12"/><path d="M12 19.5L12 22"/><path d="M4.5 12L2 12"/><path d="M17.66 6.34L18.72 5.28"/><path d="M17.66 17.66L18.72 18.72"/><path d="M6.34 17.66L5.28 18.72"/><path d="M6.34 6.34L5.28 5.28"/></svg></span>
+        </button>
+      </div>
+      <a class="iconbtn" href="https://github.com/kwy404/ttyhawk"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-git-branch" aria-hidden="true"><circle cx="6" cy="4.5" r="2.5"/><path d="M6 7v10"/><circle cx="6" cy="19.5" r="2.5"/><circle cx="18" cy="10" r="2.5"/><path d="M15.5 10H10a4 4 0 0 0-4 4"/></svg></span><span class="gh-label">GitHub</span></a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero grain" aria-labelledby="hero-title">
+  <div class="aurora" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+  <div class="gridbg" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <a class="badge-new glass" href="https://github.com/kwy404/ttyhawk/blob/main/CHANGELOG.md"><b>v0.1.0 já está no ar</b><span>Zero dependências. Node, Bun, Deno e o navegador.</span></a>
+        <h1 id="hero-title">Saiba o que o terminal <span class="hl">consegue fazer, em uma chamada minúscula.</span></h1>
+        <p class="lead">Profundidade de cor, unicode, links clicáveis, tamanho e CI, respondidos por um único conjunto de regras consistente que respeita NO_COLOR, FORCE_COLOR e CLICOLOR, com todas as entradas injetáveis para testes.</p>
+        <div class="hero-ctas">
+          <a class="cta primary" href="#playground"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-sliders" aria-hidden="true"><path d="M3 6h18"/><path d="M15 4v4"/><path d="M3 12h18"/><path d="M8 10v4"/><path d="M3 18h18"/><path d="M13 16v4"/></svg></span>Experimente o playground</a>
+          <a class="cta secondary" href="#api"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-book" aria-hidden="true"><path d="M4 5a3 3 0 0 1 3-3h13v15H7a3 3 0 0 0-3 3Z"/><path d="M4 20a2 2 0 0 0 2 2h14v-5"/></svg></span>Leia a documentação</a>
+        </div>
+        <div style="margin-top:1rem">
+          <div class="install glass" v-component="copy-button" v-cloak>
+            <code><span class="p">$</span> npm i ttyhawk</code>
+            <button type="button" class="btn-copy" :class="{ done: copied }" @click="copy()" aria-label="Copiar o comando de instalação">
+              <span class="ico" v-show="!copied"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-copy" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span><span class="ico" v-show="copied"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span>
+              <span v-show="!copied">Copiar</span><span v-show="copied" aria-live="polite">Copiado</span>
+            </button>
+          </div>
+        </div>
+        <div class="trust" v-pre><span>Roda em</span><span class="chip"><i style="background:#34e3a4"></i>Node 18+</span><span class="chip"><i style="background:#f6a823"></i>Bun</span><span class="chip"><i style="background:#7c8cff"></i>Deno 2</span><span class="chip"><i style="background:#e2489b"></i>Browsers</span></div>
+      </div>
+
+      <div class="stage" id="stage" v-component="hero-demo" v-cloak>
+        <div class="beam" aria-hidden="true"></div>
+        <div class="window main">
+          <svg class="hawk-perch" viewBox="0 0 320 320" width="320" height="320" aria-hidden="true" focusable="false" v-pre><defs>
+<linearGradient id="hhbody" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#ffc54d"/><stop offset=".55" stop-color="#f08a24"/><stop offset="1" stop-color="#c4501b"/></linearGradient>
+<linearGradient id="hhhead" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#ffd36b"/><stop offset="1" stop-color="#f29a2a"/></linearGradient>
+<linearGradient id="hhwing" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#d9662a"/><stop offset=".6" stop-color="#a8401a"/><stop offset="1" stop-color="#6e2610"/></linearGradient>
+<linearGradient id="hhcov" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3a04a"/><stop offset="1" stop-color="#c95f22"/></linearGradient>
+<linearGradient id="hhbreast" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4dc"/><stop offset="1" stop-color="#ffd59a"/></linearGradient>
+<linearGradient id="hhbeak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5368"/><stop offset="1" stop-color="#151b2a"/></linearGradient>
+<linearGradient id="hhcur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cf5c8"/><stop offset="1" stop-color="#1fbf86"/></linearGradient>
+<radialGradient id="hhiris" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffd66b"/><stop offset="1" stop-color="#c97a12"/></radialGradient>
+<filter id="hhblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+<filter id="hhsoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<ellipse cx="160" cy="300" rx="104" ry="10" fill="var(--il-shadow, rgba(0,0,0,.35))" filter="url(#hhsoft)"/>
+<rect x="66" y="236" width="188" height="42" rx="12" fill="#34e3a4" opacity=".55" filter="url(#hhblur)"/>
+<g class="hawk-tail">
+<path d="M126 196 Q98 250 74 300 Q86 306 98 302 Q120 256 146 210 Z" fill="#7a2a10"/>
+<path d="M138 204 Q114 258 100 310 Q114 314 126 308 Q140 262 158 214 Z" fill="#a8401a"/>
+<path d="M150 210 Q134 262 128 312 Q142 314 152 306 Q160 262 170 218 Z" fill="#c4501b"/>
+<path d="M88 286 l10 4 M108 292 l10 4 M128 296 l10 3" stroke="#ffd59a" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+</g>
+<g class="th-cursor">
+<rect x="64" y="236" width="192" height="40" rx="11" fill="url(#hhcur)"/>
+<rect x="72" y="241" width="176" height="7" rx="3.5" fill="#fff" opacity=".45"/>
+</g>
+<path d="M150 92 C200 80 238 118 234 168 C230 214 198 244 160 244 C126 244 110 214 114 180 C118 140 122 100 150 92 Z" fill="url(#hhbody)"/>
+<path d="M198 118 C224 132 228 178 214 210 C202 234 178 242 164 238 C188 212 198 170 198 118 Z" fill="url(#hhbreast)"/>
+<g stroke="#d2701f" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".55">
+<path d="M196 150 l5 5 l5 -5"/><path d="M206 168 l5 5 l5 -5"/><path d="M193 176 l5 5 l5 -5"/><path d="M203 194 l5 5 l5 -5"/><path d="M188 204 l5 5 l5 -5"/><path d="M211 142 l4 4 l4 -4"/>
+</g>
+<path d="M146 110 C116 128 100 178 110 224 C114 248 128 266 142 274 C152 244 170 208 178 170 C184 140 172 114 146 110 Z" fill="url(#hhwing)"/>
+<path d="M148 112 C130 120 120 140 122 160 C140 156 160 150 176 152 C178 132 168 114 148 112 Z" fill="url(#hhcov)"/>
+<g fill="none" stroke="#ffd59a" stroke-width="2.4" stroke-linecap="round" opacity=".4">
+<path d="M124 168 C134 164 150 162 172 164"/><path d="M120 190 C134 186 150 186 166 190"/><path d="M120 214 C132 212 146 214 158 220"/>
+</g>
+<path d="M116 226 Q124 252 140 272 M126 222 Q136 248 148 262" stroke="#5a1d0b" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".5"/>
+<ellipse cx="170" cy="112" rx="26" ry="10" fill="#fff" opacity=".18" transform="rotate(-18 170 112)"/>
+<g class="hawk-head">
+<path d="M164 60 L146 50 L156 70 Z M172 56 L158 40 L170 64 Z" fill="#e0861f"/>
+<path d="M168 60 C196 46 232 56 240 84 C246 108 232 128 206 130 C180 132 158 118 156 96 C154 80 158 66 168 60 Z" fill="url(#hhhead)"/>
+<path d="M200 106 C214 114 230 112 240 104 C234 122 214 128 200 120 Z" fill="#fff1d6"/>
+<path d="M182 82 C198 70 224 70 240 82 C228 84 216 88 207 96 C198 88 190 85 182 82 Z" fill="#1b2232"/>
+<circle cx="214" cy="96" r="9" fill="#fff6e3"/>
+<circle cx="215" cy="96.5" r="6.6" fill="url(#hhiris)"/>
+<circle class="hawk-pupil" cx="216" cy="97" r="3.6" fill="#0d1424"/>
+<circle cx="218.2" cy="94" r="1.9" fill="#fff"/>
+<path d="M235 84 C244 81 251 85 253 92 L241 99 Z" fill="#ffd23f"/>
+<path d="M240 86 C260 83 272 97 268 114 C266 121 258 121 256 114 C254 106 248 101 238 101 Z" fill="url(#hhbeak)"/>
+<path d="M244 90 C252 89 259 93 262 100" stroke="#fff" stroke-width="1.6" fill="none" opacity=".35" stroke-linecap="round"/>
+<ellipse cx="196" cy="68" rx="18" ry="6" fill="#fff" opacity=".28" transform="rotate(-14 196 68)"/>
+</g>
+<g fill="#ffc93c"><rect x="163" y="226" width="9" height="14" rx="3"/><rect x="187" y="224" width="9" height="16" rx="3"/></g>
+<g fill="none" stroke="#1b2232" stroke-width="3.4" stroke-linecap="round"><path d="M161 239 q-5 0 -6 6 M167.5 239 v6 M174 239 q5 0 6 6"/><path d="M185 239 q-5 0 -6 6 M191.5 239 v6 M198 239 q5 0 6 6"/></g></svg>
+          <div class="clip">
+            <div class="winbar"><i style="background:#ff6b5b"></i><i style="background:#ffc244"></i><i style="background:#34e3a4"></i><span class="t">app.js</span><span class="live">ao vivo</span></div>
+            <div v-html="html" aria-live="polite"></div>
+            <div class="scen" role="radiogroup" aria-label="Cenário" @keydown="key($event)">
+              <button v-for="(s, i) in scenarios" :key="s.label" type="button" role="radio" :aria-checked="String(current === i)" :tabindex="current === i ? 0 : -1" @click="pick(i)">{ s.label }</button>
+            </div>
+          </div>
+        </div>
+        <div class="floaty a glass" aria-hidden="true"><span class="lbl">colorLevel() = { level }</span><span class="bar16" v-html="swatchHtml"></span></div>
+        <div class="floaty b glass" aria-hidden="true"><span class="lbl">supportsUnicode() = { uni }</span><span class="mono" style="font-size:1rem">{ glyphs }</span></div>
+      </div>
+    </div>
+
+    <div class="strip glass reveal" v-pre>
+      <div><span class="tileico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-feather" aria-hidden="true"><path d="M19.5 4.5C13 5 8.5 9 8 16c7-.5 11-5 11.5-11.5Z"/><path d="M3 21L15 9"/></svg></span><div><b data-count="2.6" data-dec="1" data-suffix=" kB">2.6 kB</b><span class="l">min + gzip</span></div></div>
+      <div><span class="tileico t-mint"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-package" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7Z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/><path d="M7.5 4.5l9 5"/></svg></span><div><b>0</b><span class="l">dependências</span></div></div>
+      <div><span class="tileico t-violet"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-flask" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v6.5L5 18.5A2 2 0 0 0 6.75 21.5h10.5A2 2 0 0 0 19 18.5L14 9.5V3"/><path d="M6.94 15h10.12"/></svg></span><div><b data-count="72">72</b><span class="l">testes, 100% de cobertura</span></div></div>
+      <div><span class="tileico t-pink"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-server" aria-hidden="true"><rect x="3" y="2" width="18" height="8" rx="2"/><rect x="3" y="14" width="18" height="8" rx="2"/><path d="M7 6h.01"/><path d="M7 18h.01"/></svg></span><div><b data-count="11">11</b><span class="l">provedores de CI</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section band" id="playground" aria-labelledby="pg-title">
+  <div class="wrap">
+    <div class="center">
+      <p class="eyebrow reveal">Playground ao vivo</p>
+      <h2 class="h2 reveal" id="pg-title">Mude o ambiente e veja o hawk se adaptar</h2>
+      <p class="lead reveal">Este é o código-fonte real do ttyhawk rodando no seu navegador. Escolha um terminal, ative e desative variáveis e veja a detecção e a saída de exemplo mudarem em cada nível.</p>
+    </div>
+    <div class="pg" v-component="hawk-playground" v-cloak>
+      <div class="panel glass">
+        <div class="field">
+          <span class="lbl" id="lb-preset">Terminal</span>
+          <div class="pop">
+            <button type="button" class="select" role="combobox" aria-haspopup="listbox" aria-labelledby="lb-preset" aria-controls="lb-preset-list" :aria-expanded="String(openList === 'preset')" :aria-activedescendant="openList === 'preset' ? 'opt-preset-' + active : ''" @click="toggleList('preset')" @keydown="listKey($event, 'preset')">
+              <span>{ presetLabel }</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span>
+            </button>
+            <ul class="popover left" id="lb-preset-list" role="listbox" aria-labelledby="lb-preset" v-show="openList === 'preset'" @outside="closeList('preset')">
+              <li v-for="(p, i) in presets" :key="p.id" :id="'opt-preset-' + i" role="option" class="opt" :class="{ active: active === i }" :aria-selected="String(preset === p.id)" @click="pick('preset', i)">
+                <span>{ p.label }</span><span class="ico tick"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl" id="lb-platform">Plataforma</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lb-platform" @keydown="segKey($event, 'platform')">
+            <button v-for="o in platforms" :key="o" type="button" role="radio" :aria-checked="String(platform === o)" :tabindex="platform === o ? 0 : -1" @click="platform = o">{ o }</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl" id="lb-ci">Provedor de CI</span>
+          <div class="pop">
+            <button type="button" class="select" role="combobox" aria-haspopup="listbox" aria-labelledby="lb-ci" aria-controls="lb-ci-list" :aria-expanded="String(openList === 'ci')" :aria-activedescendant="openList === 'ci' ? 'opt-ci-' + active : ''" @click="toggleList('ci')" @keydown="listKey($event, 'ci')">
+              <span>{ ciLabel }</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span>
+            </button>
+            <ul class="popover left" id="lb-ci-list" role="listbox" aria-labelledby="lb-ci" v-show="openList === 'ci'" @outside="closeList('ci')">
+              <li v-for="(p, i) in cis" :key="p.id" :id="'opt-ci-' + i" role="option" class="opt" :class="{ active: active === i }" :aria-selected="String(ci === p.id)" @click="pick('ci', i)">
+                <span>{ p.label }</span><span class="ico tick"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl mono" id="lb-fc">FORCE_COLOR</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lb-fc" @keydown="segKey($event, 'forceColor')">
+            <button v-for="o in forceColors" :key="o.v" type="button" role="radio" :aria-checked="String(forceColor === o.v)" :tabindex="forceColor === o.v ? 0 : -1" @click="forceColor = o.v">{ o.label }</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl mono" id="lb-cc">CLICOLOR</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lb-cc" @keydown="segKey($event, 'clicolor')">
+            <button v-for="o in clicolors" :key="o.v" type="button" role="radio" :aria-checked="String(clicolor === o.v)" :tabindex="clicolor === o.v ? 0 : -1" @click="clicolor = o.v">{ o.label }</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl" id="lb-flag">Flag de linha de comando (argv: true)</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lb-flag" @keydown="segKey($event, 'flag')">
+            <button v-for="o in flags" :key="o.v" type="button" role="radio" :aria-checked="String(flag === o.v)" :tabindex="flag === o.v ? 0 : -1" @click="flag = o.v">{ o.label }</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="lbl" id="lb-loc">Locale (LANG)</span>
+          <div class="seg" role="radiogroup" aria-labelledby="lb-loc" @keydown="segKey($event, 'locale')">
+            <button v-for="o in locales" :key="o.v" type="button" role="radio" :aria-checked="String(locale === o.v)" :tabindex="locale === o.v ? 0 : -1" @click="locale = o.v">{ o.label }</button>
+          </div>
+        </div>
+        <div class="switchrow">
+          <span id="lb-tty">A saída é um TTY<small>Desligado significa redirecionado para um arquivo ou outro programa</small></span>
+          <button type="button" class="sw" role="switch" aria-labelledby="lb-tty" :aria-checked="String(tty)" @click="tty = !tty"></button>
+        </div>
+        <div class="switchrow">
+          <span class="mono" id="lb-nc">NO_COLOR=1</span>
+          <button type="button" class="sw" role="switch" aria-labelledby="lb-nc" :aria-checked="String(noColor)" @click="noColor = !noColor"></button>
+        </div>
+        <div class="switchrow">
+          <span class="mono" id="lb-ccf">CLICOLOR_FORCE=1</span>
+          <button type="button" class="sw" role="switch" aria-labelledby="lb-ccf" :aria-checked="String(clicolorForce)" @click="clicolorForce = !clicolorForce"></button>
+        </div>
+        <div class="field" style="margin-top:.6rem">
+          <label class="lbl" for="pg-extra">Mais variáveis, uma KEY=value por linha</label>
+          <div class="editor">
+            <div class="gutter" aria-hidden="true">{ gutter }</div>
+            <div class="code-area">
+              <pre aria-hidden="true" v-html="extraHtml"></pre>
+              <textarea id="pg-extra" spellcheck="false" autocomplete="off" autocapitalize="off" :rows="extraRows" v-model="extra" placeholder="COLUMNS=100"></textarea>
+            </div>
+          </div>
+        </div>
+        <button type="button" class="resetbtn" @click="reset()"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-rotate-ccw" aria-hidden="true"><path d="M6.54 5.49A8.5 8.5 0 1 0 14.91 4.01"/><path d="M19.34 3.23L14.91 4.01L15.69 8.44"/></svg></span>Redefinir</button>
+      </div>
+
+      <div class="out">
+        <div class="term" role="region" aria-label="Saída de exemplo" aria-live="polite">
+          <div class="winbar"><i style="background:#ff6b5b"></i><i style="background:#ffc244"></i><i style="background:#34e3a4"></i><span class="t">{ presetLabel } / { platform }{ ci !== 'none' ? ' / ' + ciLabel : '' }</span></div>
+          <div v-html="termHtml"></div>
+          <div class="badges" v-html="badgesHtml"></div>
+        </div>
+        <div class="panel glass">
+          <div class="flex flex-wrap items-center justify-between gap-2" style="margin-bottom:.7rem">
+            <strong style="font-size:.92rem">Ambiente passado como env</strong>
+            <span class="mono" style="font-size:.78rem;color:var(--muted)">Equivalente ao getColorDepth() do Node: <b style="color:var(--ink)">{ depth } bit</b></span>
+          </div>
+          <div class="envlist" v-html="envHtml"></div>
+          <p style="margin:.9rem 0 0;font-size:.85rem;color:var(--muted)">Decidido por: <span class="mono" style="color:var(--ink)">{ decided }</span></p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" aria-labelledby="why-title" v-pre>
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow reveal">Por que existe</p>
+      <h2 class="h2 reveal" id="why-title">Uma pergunta, quatro pacotes, quatro conjuntos de regras</h2>
+      <ul class="points">
+        <li class="reveal" style="--i:1"><span class="tileico t-pink"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-layers" aria-hidden="true"><path d="M12 2.5l9 5-9 5-9-5Z"/><path d="M3 12l9 5 9-5"/><path d="M3 16.5l9 5 9-5"/></svg></span><div><h3>Respostas espalhadas</h3><p>Cor, unicode, hyperlinks e CI ficavam cada um em um pacote diferente, cada um com sua própria ideia de qual variável vence. Dois deles liam o mesmo TERM e ainda assim discordavam.</p></div></li>
+        <li class="reveal" style="--i:2"><span class="tileico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-shield" aria-hidden="true"><path d="M12 2l8 3v6.5c0 4.8-3.3 8.6-8 10.5-4.7-1.9-8-5.7-8-10.5V5Z"/></svg></span><div><h3>Padrões seguidos à risca</h3><p>NO_COLOR, FORCE_COLOR e CLICOLOR são convenções documentadas. O ttyhawk as implementa exatamente como foram escritas, em uma ordem de precedência publicada no README e garantida por testes.</p></div></li>
+        <li class="reveal" style="--i:3"><span class="tileico t-mint"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-flask" aria-hidden="true"><path d="M9 3h6"/><path d="M10 3v6.5L5 18.5A2 2 0 0 0 6.75 21.5h10.5A2 2 0 0 0 19 18.5L14 9.5V3"/><path d="M6.94 15h10.12"/></svg></span><div><h3>Testável desde a concepção</h3><p>Passe env, argv, platform, osRelease e isTTY para obter uma resposta determinística. Sem alterar variáveis globais, sem importar de novo, sem CI instável porque o runner tinha um TTY.</p></div></li>
+      </ul>
+    </div>
+    <div class="fan reveal" aria-hidden="true">
+      <div class="book glass"><b>cor</b>NO_COLOR=<span class="x">ignored</span><br>FORCE_COLOR=yes <span class="x">= 0</span></div>
+      <div class="book glass"><b>unicode</b>LANG=C on xterm<br>unicode <span class="x">= true</span></div>
+      <div class="book glass"><b>links</b>reads process.argv<br><span class="x">every call</span></div>
+      <div class="book glass"><b>CI</b>decided once<br>at <span class="x">import time</span></div>
+      <div class="arrow"></div>
+      <div class="one"><svg viewBox="0 0 320 320" width="320" height="320"><defs>
+<linearGradient id="whbody" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#ffc54d"/><stop offset=".55" stop-color="#f08a24"/><stop offset="1" stop-color="#c4501b"/></linearGradient>
+<linearGradient id="whhead" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#ffd36b"/><stop offset="1" stop-color="#f29a2a"/></linearGradient>
+<linearGradient id="whwing" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="#d9662a"/><stop offset=".6" stop-color="#a8401a"/><stop offset="1" stop-color="#6e2610"/></linearGradient>
+<linearGradient id="whcov" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3a04a"/><stop offset="1" stop-color="#c95f22"/></linearGradient>
+<linearGradient id="whbreast" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4dc"/><stop offset="1" stop-color="#ffd59a"/></linearGradient>
+<linearGradient id="whbeak" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4a5368"/><stop offset="1" stop-color="#151b2a"/></linearGradient>
+<linearGradient id="whcur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7cf5c8"/><stop offset="1" stop-color="#1fbf86"/></linearGradient>
+<radialGradient id="whiris" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#ffd66b"/><stop offset="1" stop-color="#c97a12"/></radialGradient>
+<filter id="whblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+<filter id="whsoft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs>
+<ellipse cx="160" cy="300" rx="104" ry="10" fill="var(--il-shadow, rgba(0,0,0,.35))" filter="url(#whsoft)"/>
+
+<g class="hawk-tail">
+<path d="M126 196 Q98 250 74 300 Q86 306 98 302 Q120 256 146 210 Z" fill="#7a2a10"/>
+<path d="M138 204 Q114 258 100 310 Q114 314 126 308 Q140 262 158 214 Z" fill="#a8401a"/>
+<path d="M150 210 Q134 262 128 312 Q142 314 152 306 Q160 262 170 218 Z" fill="#c4501b"/>
+<path d="M88 286 l10 4 M108 292 l10 4 M128 296 l10 3" stroke="#ffd59a" stroke-width="3" stroke-linecap="round" opacity=".55"/>
+</g>
+<g class="th-cursor">
+<rect x="64" y="236" width="192" height="40" rx="11" fill="url(#whcur)"/>
+<rect x="72" y="241" width="176" height="7" rx="3.5" fill="#fff" opacity=".45"/>
+</g>
+<path d="M150 92 C200 80 238 118 234 168 C230 214 198 244 160 244 C126 244 110 214 114 180 C118 140 122 100 150 92 Z" fill="url(#whbody)"/>
+<path d="M198 118 C224 132 228 178 214 210 C202 234 178 242 164 238 C188 212 198 170 198 118 Z" fill="url(#whbreast)"/>
+<g stroke="#d2701f" stroke-width="2.6" stroke-linecap="round" fill="none" opacity=".55">
+<path d="M196 150 l5 5 l5 -5"/><path d="M206 168 l5 5 l5 -5"/><path d="M193 176 l5 5 l5 -5"/><path d="M203 194 l5 5 l5 -5"/><path d="M188 204 l5 5 l5 -5"/><path d="M211 142 l4 4 l4 -4"/>
+</g>
+<path d="M146 110 C116 128 100 178 110 224 C114 248 128 266 142 274 C152 244 170 208 178 170 C184 140 172 114 146 110 Z" fill="url(#whwing)"/>
+<path d="M148 112 C130 120 120 140 122 160 C140 156 160 150 176 152 C178 132 168 114 148 112 Z" fill="url(#whcov)"/>
+<g fill="none" stroke="#ffd59a" stroke-width="2.4" stroke-linecap="round" opacity=".4">
+<path d="M124 168 C134 164 150 162 172 164"/><path d="M120 190 C134 186 150 186 166 190"/><path d="M120 214 C132 212 146 214 158 220"/>
+</g>
+<path d="M116 226 Q124 252 140 272 M126 222 Q136 248 148 262" stroke="#5a1d0b" stroke-width="2.4" fill="none" stroke-linecap="round" opacity=".5"/>
+<ellipse cx="170" cy="112" rx="26" ry="10" fill="#fff" opacity=".18" transform="rotate(-18 170 112)"/>
+<g class="hawk-head">
+<path d="M164 60 L146 50 L156 70 Z M172 56 L158 40 L170 64 Z" fill="#e0861f"/>
+<path d="M168 60 C196 46 232 56 240 84 C246 108 232 128 206 130 C180 132 158 118 156 96 C154 80 158 66 168 60 Z" fill="url(#whhead)"/>
+<path d="M200 106 C214 114 230 112 240 104 C234 122 214 128 200 120 Z" fill="#fff1d6"/>
+<path d="M182 82 C198 70 224 70 240 82 C228 84 216 88 207 96 C198 88 190 85 182 82 Z" fill="#1b2232"/>
+<circle cx="214" cy="96" r="9" fill="#fff6e3"/>
+<circle cx="215" cy="96.5" r="6.6" fill="url(#whiris)"/>
+<circle class="hawk-pupil" cx="216" cy="97" r="3.6" fill="#0d1424"/>
+<circle cx="218.2" cy="94" r="1.9" fill="#fff"/>
+<path d="M235 84 C244 81 251 85 253 92 L241 99 Z" fill="#ffd23f"/>
+<path d="M240 86 C260 83 272 97 268 114 C266 121 258 121 256 114 C254 106 248 101 238 101 Z" fill="url(#whbeak)"/>
+<path d="M244 90 C252 89 259 93 262 100" stroke="#fff" stroke-width="1.6" fill="none" opacity=".35" stroke-linecap="round"/>
+<ellipse cx="196" cy="68" rx="18" ry="6" fill="#fff" opacity=".28" transform="rotate(-14 196 68)"/>
+</g>
+<g fill="#ffc93c"><rect x="163" y="226" width="9" height="14" rx="3"/><rect x="187" y="224" width="9" height="16" rx="3"/></g>
+<g fill="none" stroke="#1b2232" stroke-width="3.4" stroke-linecap="round"><path d="M161 239 q-5 0 -6 6 M167.5 239 v6 M174 239 q5 0 6 6"/><path d="M185 239 q-5 0 -6 6 M191.5 239 v6 M198 239 q5 0 6 6"/></g></svg><p>detect() <span class="v">=</span> um só conjunto de regras</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section band" id="features" aria-labelledby="feat-title" v-pre>
+  <div class="wrap">
+    <div class="center">
+      <p class="eyebrow reveal">Recursos</p>
+      <h2 class="h2 reveal" id="feat-title">Tudo o que uma CLI precisa saber antes de imprimir</h2>
+    </div>
+    <div class="bento">
+      <article class="cell c-4 reveal" style="--i:0"><span class="tileico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-palette" aria-hidden="true"><path d="M12 2a10 10 0 1 0 1.5 19.89c1.18-.18 1.66-1.6 .95-2.55-.95-1.27-.05-3.09 1.54-3.09H19a3 3 0 0 0 3-3C22 7.03 17.52 2 12 2Z"/><path d="M6.1 11.1a1 1 0 1 0 2 0a1 1 0 1 0-2 0Zm1 0h.01"/><path d="M10.5 7a1 1 0 1 0 2 0a1 1 0 1 0-2 0Zm1 0h.01"/><path d="M15.6 10.1a1 1 0 1 0 2 0a1 1 0 1 0-2 0Zm1 0h.01"/></svg></span><h3>Nível de cor de 0 a 3</h3><p>Sem cor, 16, 256 ou truecolor, a partir de TERM, COLORTERM, TERM_PROGRAM, builds do Windows e visualizadores de log de CI.</p><div class="art"><svg viewBox="0 0 200 120" width="200" height="120" aria-hidden="true"><defs><linearGradient id="scg" x1="0" x2="1"><stop offset="0" stop-color="#f6a823"/><stop offset=".5" stop-color="#e2489b"/><stop offset="1" stop-color="#34e3a4"/></linearGradient></defs>
+<rect x="20" y="14" width="160" height="16" rx="8" fill="var(--il-muted, #8b93a5)" opacity=".35"/>
+<rect x="20" y="40" width="9" height="16" rx="2" fill="#000000" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="30" y="40" width="9" height="16" rx="2" fill="#cd3131" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="40" y="40" width="9" height="16" rx="2" fill="#0dbc79" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="50" y="40" width="9" height="16" rx="2" fill="#e5e510" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="60" y="40" width="9" height="16" rx="2" fill="#2472c8" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="70" y="40" width="9" height="16" rx="2" fill="#bc3fbc" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="80" y="40" width="9" height="16" rx="2" fill="#11a8cd" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="90" y="40" width="9" height="16" rx="2" fill="#e5e5e5" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="100" y="40" width="9" height="16" rx="2" fill="#666666" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="110" y="40" width="9" height="16" rx="2" fill="#f14c4c" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="120" y="40" width="9" height="16" rx="2" fill="#23d18b" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="130" y="40" width="9" height="16" rx="2" fill="#f5f543" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="140" y="40" width="9" height="16" rx="2" fill="#3b8eea" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="150" y="40" width="9" height="16" rx="2" fill="#d670d6" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="160" y="40" width="9" height="16" rx="2" fill="#29b8db" stroke="var(--il-line, rgba(0,0,0,.15))"/><rect x="170" y="40" width="9" height="16" rx="2" fill="#ffffff" stroke="var(--il-line, rgba(0,0,0,.15))"/>
+<rect x="20" y="66" width="20" height="16" fill="#ffaf00"/><rect x="40" y="66" width="20" height="16" fill="#ff8700"/><rect x="60" y="66" width="20" height="16" fill="#ff5f5f"/><rect x="80" y="66" width="20" height="16" fill="#d75f87"/><rect x="100" y="66" width="20" height="16" fill="#af5faf"/><rect x="120" y="66" width="20" height="16" fill="#8787d7"/><rect x="140" y="66" width="20" height="16" fill="#5fafd7"/><rect x="160" y="66" width="20" height="16" fill="#5fd7af"/>
+<rect x="20" y="92" width="160" height="16" rx="8" fill="url(#scg)"/>
+<g font-family="var(--font-mono, monospace)" font-size="9" fill="var(--il-ink, #333)"><text x="8" y="26">0</text><text x="8" y="52">1</text><text x="8" y="78">2</text><text x="8" y="104">3</text></g></svg></div></article>
+      <article class="cell c-2 g-violet reveal" style="--i:1"><span class="tileico t-violet"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-sparkles" aria-hidden="true"><path d="M10 5Q10.96 12.04 18 13Q10.96 13.96 10 21Q9.04 13.96 2 13Q9.04 12.04 10 5Z"/><path d="M19 2Q19.36 4.64 22 5Q19.36 5.36 19 8Q18.64 5.36 16 5Q18.64 4.64 19 2Z"/></svg></span><h3>Unicode que aparece direito</h3><p>Conhece o console do Linux, os consoles antigos do Windows, o Windows Terminal, o VS Code e locales que não são UTF-8.</p><div class="art"><svg viewBox="0 0 200 120" width="200" height="120" aria-hidden="true"><rect x="22" y="16" width="70" height="88" rx="12" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.15))"/>
+<rect x="108" y="16" width="70" height="88" rx="12" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.15))"/>
+<path d="M38 44 l10 10 l20 -22" stroke="#1fbf86" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M36 74 h40 M36 74 v18 M76 74 v18 M36 92 h40" stroke="var(--il-ink, #333)" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>
+<rect x="124" y="30" width="38" height="44" rx="4" fill="none" stroke="var(--il-muted, #8b93a5)" stroke-width="3" stroke-dasharray="5 5"/>
+<path d="M136 44 q7 -8 13 0 q3 6 -6 10 v5" stroke="#f14c4c" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="143" cy="66" r="2.6" fill="#f14c4c"/>
+<text x="143" y="92" text-anchor="middle" font-family="var(--font-mono, monospace)" font-size="10" fill="var(--il-muted, #8b93a5)">TERM=linux</text></svg></div></article>
+      <article class="cell c-2 g-violet reveal" style="--i:2"><span class="tileico t-sky"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-link" aria-hidden="true"><path d="M7.4 10.23L4.58 13.06A4.5 4.5 0 0 0 10.94 19.42L13.77 16.6"/><path d="M10.23 7.4L13.06 4.58A4.5 4.5 0 0 1 19.42 10.94L16.6 13.77"/><path d="M9.17 14.83L14.83 9.17"/></svg></span><h3>Links clicáveis</h3><p>Suporte a OSC 8 para iTerm, WezTerm, VS Code, ghostty, kitty, VTE, foot e Windows Terminal, com FORCE_HYPERLINK.</p><div class="art"><svg viewBox="0 0 200 120" width="200" height="120" aria-hidden="true"><rect x="18" y="22" width="164" height="64" rx="14" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.15))"/>
+<text x="34" y="60" font-family="var(--font-mono, monospace)" font-size="15" fill="#3b8eea">kwy404.github.io</text>
+<path d="M34 66 h128" stroke="#3b8eea" stroke-width="2" stroke-dasharray="3 3"/>
+<path d="M146 62 l0 34 l9 -8 l6 13 l6 -3 l-6 -12 l12 -1 Z" fill="var(--il-ink, #222)" stroke="var(--il-card, #fff)" stroke-width="2" stroke-linejoin="round"/>
+<g fill="none" stroke="var(--il-muted, #8b93a5)" stroke-width="5" stroke-linecap="round"><rect x="36" y="94" width="26" height="14" rx="7"/><rect x="54" y="94" width="26" height="14" rx="7"/></g></svg></div></article>
+      <article class="cell c-2 g-mint reveal" style="--i:3"><span class="tileico t-mint"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-server" aria-hidden="true"><rect x="3" y="2" width="18" height="8" rx="2"/><rect x="3" y="14" width="18" height="8" rx="2"/><path d="M7 6h.01"/><path d="M7 18h.01"/></svg></span><h3>Onze provedores de CI</h3><p>GitHub Actions, GitLab, CircleCI, Travis, Buildkite, Azure, Jenkins, TeamCity, Bitbucket, Vercel, Netlify, e CI=false para desativar.</p><div class="art"><svg viewBox="0 0 200 120" width="200" height="120" aria-hidden="true"><path d="M30 60 H170" stroke="var(--il-line, rgba(0,0,0,.2))" stroke-width="4" stroke-linecap="round"/>
+<circle cx="30" cy="60" r="14" fill="#1fbf86"/><path d="M24 60 l4 4 l8 -9" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="76" cy="60" r="14" fill="#1fbf86"/><path d="M70 60 l4 4 l8 -9" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="122" cy="60" r="14" fill="var(--il-card, #fff)" stroke="#f6a823" stroke-width="3"/><path class="spin" d="M122 50 a10 10 0 0 1 10 10" stroke="#f6a823" stroke-width="4" fill="none" stroke-linecap="round" style="transform-origin:122px 60px"/>
+<circle cx="168" cy="60" r="14" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.2))" stroke-width="3"/>
+<g font-family="var(--font-mono, monospace)" font-size="9" fill="var(--il-muted, #8b93a5)" text-anchor="middle"><text x="30" y="94">lint</text><text x="76" y="94">test</text><text x="122" y="94">build</text><text x="168" y="94">ship</text></g></svg></div></article>
+      <article class="cell c-2 g-pink reveal" style="--i:4"><span class="tileico t-pink"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-circle-info" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 7.5h.01"/><path d="M12 12v5"/></svg></span><h3>As convenções, do jeito certo</h3><p>NO_COLOR e FORCE_COLOR ignoram valores vazios, FORCE_COLOR=0..3 define níveis exatos, CLICOLOR e CLICOLOR_FORCE se comportam como especificado.</p><div class="art chips"><span class="chip">NO_COLOR</span><span class="chip">FORCE_COLOR=0..3</span><span class="chip">CLICOLOR</span><span class="chip">CLICOLOR_FORCE</span><span class="chip">FORCE_HYPERLINK</span><span class="chip">--no-color</span></div></article>
+      <article class="cell c-3 g-violet reveal" style="--i:5"><span class="tileico t-violet"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-ruler" aria-hidden="true"><rect x="2" y="8" width="20" height="8" rx="1.5"/><path d="M6 8v3"/><path d="M10 8v4.5"/><path d="M14 8v3"/><path d="M18 8v4.5"/></svg></span><h3>Tamanho com alternativas</h3><p>Colunas e linhas a partir do stream, depois COLUMNS e LINES, depois 80 por 24. Nunca lança erro.</p><div class="art"><div class="resize"><div class="frame">columns x rows</div></div></div></article>
+      <article class="cell c-3 g-mint reveal" style="--i:6"><span class="tileico t-sky"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-cpu" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3"/><path d="M15 2v3"/><path d="M9 19v3"/><path d="M15 19v3"/><path d="M2 9h3"/><path d="M2 15h3"/><path d="M19 9h3"/><path d="M19 15h3"/></svg></span><h3>Todo runtime</h3><p>Node 18+, Bun, Deno 2 com ou sem permissões, e navegadores. ESM, CommonJS e tipos.</p><div class="art"><svg viewBox="0 0 200 120" width="200" height="120" aria-hidden="true"><g transform="translate(16 14)"><rect width="80" height="40" rx="12" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.15))"/><circle cx="20" cy="20" r="7" fill="#34e3a4"/><text x="34" y="24.5" font-family="var(--font-mono, monospace)" font-size="12" fill="var(--il-ink, #333)">Node</text></g><g transform="translate(104 14)"><rect width="80" height="40" rx="12" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.15))"/><circle cx="20" cy="20" r="7" fill="#f6a823"/><text x="34" y="24.5" font-family="var(--font-mono, monospace)" font-size="12" fill="var(--il-ink, #333)">Bun</text></g><g transform="translate(16 64)"><rect width="80" height="40" rx="12" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.15))"/><circle cx="20" cy="20" r="7" fill="#7c8cff"/><text x="34" y="24.5" font-family="var(--font-mono, monospace)" font-size="12" fill="var(--il-ink, #333)">Deno</text></g><g transform="translate(104 64)"><rect width="80" height="40" rx="12" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.15))"/><circle cx="20" cy="20" r="7" fill="#e2489b"/><text x="34" y="24.5" font-family="var(--font-mono, monospace)" font-size="12" fill="var(--il-ink, #333)">Web</text></g></svg></div></article>
+      <article class="cell c-6 reveal" style="--i:7"><div class="split" style="gap:1.5rem"><div><span class="tileico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-monitor" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4"/><path d="M8 21h8"/></svg></span><h3>Fala a língua do Node</h3><p>toColorDepth e fromColorDepth convertem níveis para a profundidade em bits do getColorDepth do Node, com testes de paridade.</p></div><pre class="mini-code"><span class="f">toColorDepth</span><span class="pu">(</span><span class="f">colorLevel</span><span class="pu">(</span>stream<span class="pu">));</span> <span class="c">// 1, 4, 8 or 24</span>
+<span class="f">fromColorDepth</span><span class="pu">(</span>stream<span class="pu">.</span><span class="f">getColorDepth</span><span class="pu">());</span> <span class="c">// 0 to 3</span></pre></div></article>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="rules" aria-labelledby="rules-title" v-pre>
+  <div class="wrap split" style="align-items:start">
+    <div class="sticky">
+      <p class="eyebrow reveal">Precedência</p>
+      <h2 class="h2 reveal" id="rules-title">Quem vence, em ordem</h2>
+      <p class="lead reveal">A primeira regra que se aplica decide o nível de cor. Tudo abaixo é coberto por testes com ambientes injetados.</p>
+    </div>
+    <ol class="ladder">
+      <li class="reveal" style="--i:0"><div class="glass">Flags de linha de comando como --no-color e --color=256, apenas quando você passa argv: true.</div></li>
+      <li class="reveal" style="--i:1"><div class="glass">FORCE_COLOR: 0 ou false desliga a cor, 1 a 3 definem o nível, true força a cor na profundidade detectada.</div></li>
+      <li class="reveal" style="--i:2"><div class="glass">NO_COLOR e NODE_DISABLE_COLORS: qualquer valor não vazio desliga a cor.</div></li>
+      <li class="reveal" style="--i:3"><div class="glass">CLICOLOR_FORCE força a cor, depois CLICOLOR=0 a desliga.</div></li>
+      <li class="reveal" style="--i:4"><div class="glass">Sem TTY significa sem cor, a menos que uma regra acima a tenha forçado. TERM=dumb significa sem cor.</div></li>
+      <li class="reveal" style="--i:5"><div class="glass">Windows Terminal e o número de build do Windows, depois os visualizadores de log de CI.</div></li>
+      <li class="reveal" style="--i:6"><div class="glass">COLORTERM, TERM_PROGRAM e, por fim, o nome do TERM.</div></li>
+    </ol>
+  </div>
+</section>
+
+<section class="section band" id="api" aria-labelledby="api-title">
+  <div class="wrap">
+    <div class="center">
+      <p class="eyebrow reveal">Como usar</p>
+      <h2 class="h2 reveal" id="api-title">Superfície pequena, respostas precisas</h2>
+      <p class="lead reveal" v-pre>Todas as funções recebem as mesmas opções: env, argv, platform, osRelease e isTTY. A referência completa, com todas as regras, está no README.</p>
+    </div>
+    <div class="reveal" style="margin:2.4rem auto 0;max-width:900px" v-component="code-tabs" v-cloak>
+      <div style="text-align:center">
+        <div class="tablist" role="tablist" aria-label="Superfície pequena, respostas precisas" @keydown="key($event)">
+          <button v-for="(t, i) in tabs" :key="t.id" type="button" role="tab" class="tab" :id="'tab-' + t.id" :aria-controls="'panel-' + t.id" :aria-selected="String(current === i)" :tabindex="current === i ? 0 : -1" @click="current = i">{ t.label }</button>
+        </div>
+      </div>
+      <div class="window codebox"><div class="clip">
+        <div class="winbar"><i style="background:#ff6b5b"></i><i style="background:#ffc244"></i><i style="background:#34e3a4"></i><span class="t">{ tabs[current].file }</span><button type="button" class="wincopy" :class="{ done: copied }" @click="copy()"><span class="ico" v-show="!copied"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-copy" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span><span class="ico" v-show="copied"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span><span v-show="!copied">Copiar código</span><span v-show="copied" aria-live="polite">Copiado</span></button></div>
+        <div role="tabpanel" id="panel-quick" aria-labelledby="tab-quick" v-show="current === 0" tabindex="0"><pre><span class="ln" data-n="1"><span class="kw">import</span> <span class="pu">{</span> detect<span class="pu">,</span> colorLevel <span class="pu">}</span> <span class="kw">from</span> <span class="s">'ttyhawk'</span><span class="pu">;</span></span><span class="ln" data-n="2"></span><span class="ln" data-n="3"><span class="kw">const</span> caps <span class="pu">=</span> <span class="f">detect</span><span class="pu">(</span>process<span class="pu">.</span>stderr<span class="pu">);</span></span><span class="ln" data-n="4"><span class="c">// { isTTY: true, colorLevel: 3, unicode: true, hyperlinks: true,</span></span><span class="ln" data-n="5"><span class="c">//   columns: 120, rows: 34, isCI: false, ciName: null }</span></span><span class="ln" data-n="6"></span><span class="ln" data-n="7"><span class="kw">const</span> tick <span class="pu">=</span> caps<span class="pu">.</span>unicode <span class="pu">?</span> <span class="s">'\u2714'</span> <span class="pu">:</span> <span class="s">'v'</span><span class="pu">;</span></span><span class="ln" data-n="8"><span class="kw">if</span> <span class="pu">(</span><span class="f">colorLevel</span><span class="pu">(</span>process<span class="pu">.</span>stderr<span class="pu">)</span> <span class="pu">&gt;=</span> <span class="n">2</span><span class="pu">)</span> <span class="pu">{</span></span><span class="ln" data-n="9">  <span class="c">// 256 colors or more: use the richer palette</span></span><span class="ln" data-n="10"><span class="pu">}</span></span></pre></div>
+        <div role="tabpanel" id="panel-test" aria-labelledby="tab-test" v-show="current === 1" tabindex="0"><pre><span class="ln" data-n="1"><span class="kw">import</span> <span class="pu">{</span> test <span class="pu">}</span> <span class="kw">from</span> <span class="s">'node:test'</span><span class="pu">;</span></span><span class="ln" data-n="2"><span class="kw">import</span> assert <span class="kw">from</span> <span class="s">'node:assert/strict'</span><span class="pu">;</span></span><span class="ln" data-n="3"><span class="kw">import</span> <span class="pu">{</span> detect <span class="pu">}</span> <span class="kw">from</span> <span class="s">'ttyhawk'</span><span class="pu">;</span></span><span class="ln" data-n="4"></span><span class="ln" data-n="5"><span class="f">test</span><span class="pu">(</span><span class="s">'respects NO_COLOR'</span><span class="pu">,</span> <span class="pu">()</span> <span class="pu">=&gt;</span> <span class="pu">{</span></span><span class="ln" data-n="6">  <span class="kw">const</span> caps <span class="pu">=</span> <span class="f">detect</span><span class="pu">(</span><span class="kw">null</span><span class="pu">,</span> <span class="pu">{</span></span><span class="ln" data-n="7">    env<span class="pu">:</span> <span class="pu">{</span> <span class="k">TERM</span><span class="pu">:</span> <span class="s">'xterm-256color'</span><span class="pu">,</span> <span class="k">NO_COLOR</span><span class="pu">:</span> <span class="s">'1'</span> <span class="pu">},</span></span><span class="ln" data-n="8">    platform<span class="pu">:</span> <span class="s">'linux'</span><span class="pu">,</span></span><span class="ln" data-n="9">    isTTY<span class="pu">:</span> <span class="kw">true</span><span class="pu">,</span></span><span class="ln" data-n="10">  <span class="pu">});</span></span><span class="ln" data-n="11">  assert<span class="pu">.</span><span class="f">equal</span><span class="pu">(</span>caps<span class="pu">.</span>colorLevel<span class="pu">,</span> <span class="n">0</span><span class="pu">);</span></span><span class="ln" data-n="12"><span class="pu">});</span></span></pre></div>
+        <div role="tabpanel" id="panel-cli" aria-labelledby="tab-cli" v-show="current === 2" tabindex="0"><pre><span class="ln" data-n="1"><span class="c">#!/usr/bin/env node</span></span><span class="ln" data-n="2"><span class="kw">import</span> <span class="pu">{</span> colorLevel<span class="pu">,</span> supportsHyperlinks <span class="pu">}</span> <span class="kw">from</span> <span class="s">'ttyhawk'</span><span class="pu">;</span></span><span class="ln" data-n="3"></span><span class="ln" data-n="4"><span class="c">// Only the CLI entry point opts in to --color and --no-color.</span></span><span class="ln" data-n="5"><span class="kw">const</span> level <span class="pu">=</span> <span class="f">colorLevel</span><span class="pu">(</span>process<span class="pu">.</span>stdout<span class="pu">,</span> <span class="pu">{</span> <span class="k">argv</span><span class="pu">:</span> <span class="kw">true</span> <span class="pu">});</span></span><span class="ln" data-n="6"><span class="kw">const</span> links <span class="pu">=</span> <span class="f">supportsHyperlinks</span><span class="pu">(</span>process<span class="pu">.</span>stdout<span class="pu">,</span> <span class="pu">{</span> <span class="k">argv</span><span class="pu">:</span> <span class="kw">true</span> <span class="pu">});</span></span><span class="ln" data-n="7"></span><span class="ln" data-n="8"><span class="kw">const</span> link <span class="pu">=</span> <span class="pu">(</span>text<span class="pu">,</span> url<span class="pu">)</span> <span class="pu">=&gt;</span></span><span class="ln" data-n="9">  links <span class="pu">?</span> <span class="s">`\x1b]8;;${url}\x07${text}\x1b]8;;\x07`</span> <span class="pu">:</span> <span class="s">`${text} (${url})`</span><span class="pu">;</span></span></pre></div>
+        <div role="tabpanel" id="panel-node" aria-labelledby="tab-node" v-show="current === 3" tabindex="0"><pre><span class="ln" data-n="1"><span class="kw">import</span> <span class="pu">{</span> colorLevel<span class="pu">,</span> toColorDepth<span class="pu">,</span> fromColorDepth <span class="pu">}</span> <span class="kw">from</span> <span class="s">'ttyhawk'</span><span class="pu">;</span></span><span class="ln" data-n="2"></span><span class="ln" data-n="3"><span class="f">toColorDepth</span><span class="pu">(</span><span class="f">colorLevel</span><span class="pu">(</span>process<span class="pu">.</span>stdout<span class="pu">,</span> <span class="pu">{</span> <span class="k">isTTY</span><span class="pu">:</span> <span class="kw">true</span> <span class="pu">}));</span> <span class="c">// 24</span></span><span class="ln" data-n="4"><span class="c">// same scale as process.stdout.getColorDepth()</span></span><span class="ln" data-n="5"></span><span class="ln" data-n="6"><span class="f">fromColorDepth</span><span class="pu">(</span><span class="n">8</span><span class="pu">);</span> <span class="c">// 2</span></span></pre></div>
+      </div></div>
+      <p style="text-align:center;margin-top:1.6rem" v-pre><a class="cta secondary" href="https://github.com/kwy404/ttyhawk#api">Referência completa da API <span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-arrow-right gf-rtl" aria-hidden="true"><style>[dir=rtl] .gf-rtl,.gf-rtl:dir(rtl){transform:scaleX(-1)}</style><path d="M4 12h16"/><path d="M14 6l6 6-6 6"/></svg></span></a></p>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="compare" aria-labelledby="matrix-title" v-pre>
+  <div class="wrap">
+    <div class="center">
+      <p class="eyebrow reveal">Comparativo</p>
+      <h2 class="h2 reveal" id="matrix-title">Um pacote no lugar de quatro</h2>
+      <p class="lead reveal">O que cada pacote cobre, conferido no código-fonte e nos cenários da próxima tabela.</p>
+    </div>
+    <div class="tblwrap reveal" style="margin-top:2.4rem">
+      <table class="tbl matrix">
+        <thead><tr><th scope="col">Recurso</th><th scope="col" class="us">ttyhawk</th><th scope="col">supports-color</th><th scope="col">is-unicode-supported</th><th scope="col">supports-hyperlinks</th><th scope="col">ci-info</th></tr></thead>
+        <tbody><tr><th scope="row">Nível de cor de 0 a 3</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td></tr><tr><th scope="row">Respeita NO_COLOR</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td></tr><tr><th scope="row">Respeita CLICOLOR e CLICOLOR_FORCE</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td></tr><tr><th scope="row">Detecção de unicode</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td></tr><tr><th scope="row">Detecção de hyperlinks OSC 8</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td></tr><tr><th scope="row">Detecção de provedor de CI</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td></tr><tr><th scope="row">Objeto env injetável para testes</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td></tr><tr><th scope="row">Lê flags de linha de comando só quando você pede</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk part" role="img" aria-label="Parcial">~</span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td><td><span class="mk na" role="img" aria-label="Não coberto">&middot;</span></td></tr><tr><th scope="row">Zero dependências</th><td class="us"><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td><td><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span></td><td><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span></td></tr></tbody>
+      </table>
+    </div>
+    <div class="legend reveal"><span><span class="mk yes" role="img" aria-label="Sim"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span>Sim</span><span><span class="mk no" role="img" aria-label="Não"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-x" aria-hidden="true"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></span>Não</span><span><span class="mk part" role="img" aria-label="Parcial">~</span>Parcial</span><span><span class="mk na" role="img" aria-label="Não coberto">&middot;</span>Não coberto</span></div>
+    <p class="reveal" style="font-size:.8rem;color:var(--faint);margin-top:.6rem">Parcial: o supports-color sempre lê as flags na exportação padrão; createSupportsColor aceita sniffFlags: false. 34 scenarios, supports-color 11.0.0, is-unicode-supported 2.1.0, supports-hyperlinks 5.0.0, ci-info 4.5.0, Node v24.16.0</p>
+
+    <h3 class="reveal" id="diff-title" style="font-size:clamp(1.5rem,3vw,2.1rem);font-weight:800;margin-top:4rem">Onde o ttyhawk responde diferente</h3>
+    <p class="lead reveal" style="margin-top:.6rem">Cada cenário foi executado no ttyhawk e nos pacotes populares de propósito único, sempre em um processo novo. Estes são os casos em que as respostas diferem; o README explica o motivo de cada um.</p>
+    <div class="tblwrap reveal" style="margin-top:1.6rem">
+      <table class="tbl diff">
+        <thead><tr><th scope="col">Cenário</th><th scope="col">Pacote</th><th scope="col">Resposta deles</th><th scope="col">ttyhawk</th></tr></thead>
+        <tbody><tr><td><code>NO_COLOR=1</code></td><td>supports-color</td><td><code>2</code></td><td class="tag-ours"><code>0</code></td></tr><tr><td><code>FORCE_COLOR empty, no TTY</code></td><td>supports-color</td><td><code>1</code></td><td class="tag-ours"><code>0</code></td></tr><tr><td><code>FORCE_COLOR=yes, no TTY</code></td><td>supports-color</td><td><code>0</code></td><td class="tag-ours"><code>1</code></td></tr><tr><td><code>CLICOLOR_FORCE=1, no TTY</code></td><td>supports-color</td><td><code>0</code></td><td class="tag-ours"><code>1</code></td></tr><tr><td><code>CLICOLOR=0</code></td><td>supports-color</td><td><code>2</code></td><td class="tag-ours"><code>0</code></td></tr><tr><td><code>TERM=xterm-direct</code></td><td>supports-color</td><td><code>1</code></td><td class="tag-ours"><code>3</code></td></tr><tr><td><code>TERM=alacritty</code></td><td>supports-color</td><td><code>0</code></td><td class="tag-ours"><code>3</code></td></tr><tr><td><code>TERM=alacritty</code></td><td>supports-hyperlinks</td><td><code>false</code></td><td class="tag-ours"><code>true</code></td></tr><tr><td><code>vscode 1.95</code></td><td>supports-color</td><td><code>2</code></td><td class="tag-ours"><code>3</code></td></tr><tr><td><code>WezTerm</code></td><td>supports-color</td><td><code>2</code></td><td class="tag-ours"><code>3</code></td></tr><tr><td><code>LANG=en_US.ISO-8859-1</code></td><td>is-unicode-supported</td><td><code>true</code></td><td class="tag-ours"><code>false</code></td></tr><tr><td><code>Windows, GitHub Actions</code></td><td>is-unicode-supported</td><td><code>false</code></td><td class="tag-ours"><code>true</code></td></tr><tr><td><code>GitLab CI on a TTY</code></td><td>supports-color</td><td><code>1</code></td><td class="tag-ours"><code>2</code></td></tr><tr><td><code>Azure Pipelines</code></td><td>supports-color</td><td><code>1</code></td><td class="tag-ours"><code>0</code></td></tr><tr><td><code>Netlify build</code></td><td>supports-hyperlinks</td><td><code>true</code></td><td class="tag-ours"><code>false</code></td></tr><tr><td><code>Netlify build</code></td><td>ci-info name</td><td><code>&quot;Netlify CI&quot;</code></td><td class="tag-ours"><code>&quot;Netlify&quot;</code></td></tr><tr><td><code>CI=false with GitHub vars</code></td><td>supports-color</td><td><code>3</code></td><td class="tag-ours"><code>0</code></td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="section band" id="bench" aria-labelledby="bench-title" v-pre>
+  <div class="wrap bench-grid">
+    <div class="sticky">
+      <p class="eyebrow reveal">Benchmarks</p>
+      <h2 class="h2 reveal" id="bench-title">Números honestos</h2>
+      <p class="lead reveal">Operações por segundo, mediana de cinco execuções, com todas as bibliotecas lendo o mesmo process.env. No Windows cada leitura de process.env é lenta, e o ttyhawk lê mais variáveis porque segue mais regras, então fica atrás por chamada. Com um objeto env simples, ele é o mais rápido. De qualquer forma, a detecção roda uma vez na inicialização.</p>
+      <p class="reveal mono" style="font-size:.76rem;color:var(--faint);margin-top:1rem">Node v24.16.0, AMD Ryzen 7 7800X3D, Windows 10. ops/s</p>
+    </div>
+    <div class="panel glass reveal"><div class="bgroup"><h3>Color level</h3><div class="brow ours"><span class="name" title="ttyhawk colorLevel (env object)">ttyhawk colorLevel (env object)</span><span class="track"><span class="fill" style="--w:100.0%"></span></span><span class="val">1,520,363</span></div><div class="brow ours"><span class="name" title="ttyhawk colorLevel (process.env)">ttyhawk colorLevel (process.env)</span><span class="track"><span class="fill" style="--w:10.5%"></span></span><span class="val">159,164</span></div><div class="brow"><span class="name" title="node getColorDepth (process.env)">node getColorDepth (process.env)</span><span class="track"><span class="fill" style="--w:31.7%"></span></span><span class="val">481,718</span></div><div class="brow"><span class="name" title="supports-color 11.0.0">supports-color 11.0.0</span><span class="track"><span class="fill" style="--w:24.8%"></span></span><span class="val">376,807</span></div></div><div class="bgroup"><h3>Unicode</h3><div class="brow ours"><span class="name" title="ttyhawk supportsUnicode (process.env)">ttyhawk supportsUnicode (process.env)</span><span class="track"><span class="fill" style="--w:78.1%"></span></span><span class="val">171,826</span></div><div class="brow"><span class="name" title="is-unicode-supported 2.1.0">is-unicode-supported 2.1.0</span><span class="track"><span class="fill" style="--w:100.0%"></span></span><span class="val">219,912</span></div></div><div class="bgroup"><h3>Hyperlinks</h3><div class="brow ours"><span class="name" title="ttyhawk supportsHyperlinks (process.env)">ttyhawk supportsHyperlinks (process.env)</span><span class="track"><span class="fill" style="--w:60.7%"></span></span><span class="val">66,635</span></div><div class="brow"><span class="name" title="supports-hyperlinks 5.0.0">supports-hyperlinks 5.0.0</span><span class="track"><span class="fill" style="--w:100.0%"></span></span><span class="val">109,802</span></div></div><div class="bgroup"><h3>Everything</h3><div class="brow ours"><span class="name" title="ttyhawk detect (process.env)">ttyhawk detect (process.env)</span><span class="track"><span class="fill" style="--w:100.0%"></span></span><span class="val">47,672</span></div></div></div>
+  </div>
+</section>
+
+<section class="section" id="size" aria-labelledby="size-title" v-pre>
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow reveal">Tamanho</p>
+      <h2 class="h2 reveal" id="size-title">Menor que um print deste parágrafo</h2>
+      <p class="lead reveal">Medido na entrada ESM com terser e gzip. Sem dependências, sem efeitos colaterais, exports nomeados compatíveis com tree shaking.</p>
+      <div class="minis">
+        <div class="glass reveal" style="--i:1"><b>2.4 kB</b><span>min + brotli</span></div>
+        <div class="glass reveal" style="--i:2"><b>0</b><span>dependências</span></div>
+        <div class="glass reveal" style="--i:3"><b>9</b><span>exports nomeados</span></div>
+      </div>
+    </div>
+    <div class="reveal" style="text-align:center">
+      <div class="bigsize"><span class="hl" data-count="2.6" data-dec="1">2.6</span><small>kB</small></div>
+      <p style="color:var(--muted);margin:.4rem 0 0">min + gzip</p>
+      <svg viewBox="0 0 200 120" width="200" height="120" style="width:min(340px,86%);height:auto;margin-top:1rem" aria-hidden="true"><defs><linearGradient id="ssf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffd36b"/><stop offset="1" stop-color="#c4501b"/></linearGradient></defs>
+<path d="M60 100 L140 100" stroke="var(--il-ink, #333)" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+<path d="M100 100 L100 52 M56 52 H144" stroke="var(--il-ink, #333)" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+<path d="M44 52 l-14 26 h28 Z M156 52 l-14 26 h28 Z" fill="none" stroke="var(--il-muted, #8b93a5)" stroke-width="3" stroke-linejoin="round"/>
+<path d="M30 78 h28 a14 6 0 0 1 -28 0 Z M142 78 h28 a14 6 0 0 1 -28 0 Z" fill="var(--il-muted, #8b93a5)" opacity=".4"/>
+<path d="M34 72 C38 56 52 46 62 44 C58 56 48 66 34 72 Z" fill="url(#ssf)"/><path d="M34 72 L60 46" stroke="#7a2a10" stroke-width="1.5"/>
+<rect x="144" y="56" width="24" height="18" rx="4" fill="var(--il-card, #fff)" stroke="var(--il-line, rgba(0,0,0,.2))"/><text x="156" y="69" text-anchor="middle" font-size="8" font-family="var(--font-mono, monospace)" fill="var(--il-ink, #333)">kB</text></svg>
+    </div>
+  </div>
+</section>
+
+<section class="section band" id="compat" aria-labelledby="compat-title" v-pre>
+  <div class="wrap">
+    <div class="center">
+      <p class="eyebrow reveal">Compatibilidade</p>
+      <h2 class="h2 reveal" id="compat-title">Roda onde a sua CLI roda</h2>
+    </div>
+    <div class="compat">
+      <div class="reveal" style="--i:0"><span class="tileico t-mint"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-server" aria-hidden="true"><rect x="3" y="2" width="18" height="8" rx="2"/><rect x="3" y="14" width="18" height="8" rx="2"/><path d="M7 6h.01"/><path d="M7 18h.01"/></svg></span><h3>Node 18 to 24</h3><p>Testado em CI no Linux, Node 24 também no Windows e no macOS</p></div>
+      <div class="reveal" style="--i:1"><span class="tileico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-zap" aria-hidden="true"><path d="M13.5 2L4 14h7l-1.5 8L20 10h-7Z"/></svg></span><h3>Bun 1.x</h3><p>Smoke tests em CI</p></div>
+      <div class="reveal" style="--i:2"><span class="tileico t-violet"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-shield" aria-hidden="true"><path d="M12 2l8 3v6.5c0 4.8-3.3 8.6-8 10.5-4.7-1.9-8-5.7-8-10.5V5Z"/></svg></span><h3>Deno 2</h3><p>Smoke tests em CI, com e sem --allow-env e --allow-sys</p></div>
+      <div class="reveal" style="--i:3"><span class="tileico t-pink"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-globe" aria-hidden="true"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20"/></svg></span><h3>Browsers</h3><p>Funciona: informa que não há TTY nem cor, a menos que você passe opções</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <div class="center">
+      <p class="eyebrow reveal">FAQ</p>
+      <h2 class="h2 reveal" id="faq-title">Perguntas frequentes</h2>
+    </div>
+    <div class="faq" v-component="faq-list" v-cloak>
+      <div class="faq-item glass reveal"><h3 style="margin:0"><button type="button" class="faq-q" id="faq-q1" aria-controls="faq-a1" :aria-expanded="String(open === 0)" @click="flip(0)"><span>Por que colorLevel é 0 nos meus logs de CI?</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span></button></h3><div class="faq-a" id="faq-a1" role="region" aria-labelledby="faq-q1" v-show="open === 0">Os runners de CI não conectam um TTY ao seu processo. Defina FORCE_COLOR=1 (ou 2, 3) no job, como a maioria dos pipelines já faz para outras ferramentas.</div></div>
+<div class="faq-item glass reveal"><h3 style="margin:0"><button type="button" class="faq-q" id="faq-q2" aria-controls="faq-a2" :aria-expanded="String(open === 1)" @click="flip(1)"><span>FORCE_COLOR realmente vence NO_COLOR?</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span></button></h3><div class="faq-a" id="faq-a2" role="region" aria-labelledby="faq-q2" v-show="open === 1">Sim, como no Node. NO_COLOR é uma preferência geral do usuário e FORCE_COLOR normalmente é definido para um job ou um comando específico, então a configuração mais específica vence. Flags de linha de comando vencem as duas.</div></div>
+<div class="faq-item glass reveal"><h3 style="margin:0"><button type="button" class="faq-q" id="faq-q3" aria-controls="faq-a3" :aria-expanded="String(open === 2)" @click="flip(2)"><span>Por que as flags de linha de comando vêm desligadas por padrão?</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span></button></h3><div class="faq-a" id="faq-a3" role="region" aria-labelledby="faq-q3" v-show="open === 2">Uma biblioteca que lê process.argv reage a flags destinadas a outro programa. Passe argv: true apenas no ponto de entrada da sua CLI.</div></div>
+<div class="faq-item glass reveal"><h3 style="margin:0"><button type="button" class="faq-q" id="faq-q4" aria-controls="faq-a4" :aria-expanded="String(open === 3)" @click="flip(3)"><span>Ele imprime códigos ANSI?</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span></button></h3><div class="faq-a" id="faq-a4" role="region" aria-labelledby="faq-q4" v-show="open === 3">Não. Ele apenas detecta. Combine com qualquer biblioteca de cores, ou escreva os códigos de escape você mesmo.</div></div>
+<div class="faq-item glass reveal"><h3 style="margin:0"><button type="button" class="faq-q" id="faq-q5" aria-controls="faq-a5" :aria-expanded="String(open === 4)" @click="flip(4)"><span>Posso usar no navegador?</span><span class="ico chev"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-chevron-down" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></span></button></h3><div class="faq-a" id="faq-a5" role="region" aria-labelledby="faq-q5" v-show="open === 4">Sim. Sem opções, ele informa que não há TTY nem cor e um tamanho de 80 por 24. O playground acima roda a biblioteca real no seu navegador.</div></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0" aria-labelledby="cta-title">
+  <div class="wrap">
+    <div class="closing grain reveal">
+      <svg class="fly" viewBox="0 0 320 200" width="320" height="200" aria-hidden="true" v-pre><defs>
+<linearGradient id="fhw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3a04a"/><stop offset="1" stop-color="#8f3510"/></linearGradient>
+<linearGradient id="fhb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc54d"/><stop offset="1" stop-color="#c4501b"/></linearGradient>
+</defs>
+<path d="M150 96 C110 60 60 50 8 62 C40 74 62 86 76 100 C56 102 40 112 30 124 C70 116 110 116 146 112 Z" fill="url(#fhw)"/>
+<path d="M170 96 C210 60 260 50 312 62 C280 74 258 86 244 100 C264 102 280 112 290 124 C250 116 210 116 174 112 Z" fill="url(#fhw)"/>
+<g stroke="#ffd59a" stroke-width="2" opacity=".45" fill="none" stroke-linecap="round"><path d="M40 70 C70 76 100 88 132 100"/><path d="M280 70 C250 76 220 88 188 100"/></g>
+<path d="M148 120 L160 176 L172 120 Z" fill="#a8401a"/>
+<ellipse cx="160" cy="108" rx="22" ry="34" fill="url(#fhb)"/>
+<ellipse cx="160" cy="116" rx="12" ry="22" fill="#fff1d6" opacity=".9"/>
+<circle cx="160" cy="74" r="16" fill="#ffc54d"/>
+<ellipse cx="160" cy="66" rx="9" ry="4" fill="#fff" opacity=".35"/>
+<circle cx="153.5" cy="74" r="3" fill="#fff6e3"/><circle cx="166.5" cy="74" r="3" fill="#fff6e3"/>
+<circle cx="154" cy="74.5" r="1.8" fill="#0d1424"/><circle cx="166" cy="74.5" r="1.8" fill="#0d1424"/>
+<path d="M157 80 Q160 78 163 80 L160 89 Z" fill="#2a3244"/></svg>
+      <h2 id="cta-title" v-pre>Dê à sua CLI olhos de falcão</h2>
+      <p v-pre>Um import, uma chamada, e a saída se adapta a qualquer terminal em que for parar.</p>
+      <div class="flex flex-wrap items-center gap-3" style="margin-top:1.8rem">
+        <div class="install" v-component="copy-button" v-cloak>
+          <code><span class="p" style="color:#34e3a4">$</span> npm i ttyhawk</code>
+          <button type="button" class="btn-copy" :class="{ done: copied }" @click="copy()" aria-label="Copiar o comando de instalação">
+            <span class="ico" v-show="!copied"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-copy" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></span><span class="ico" v-show="copied"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-check" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg></span>
+            <span v-show="!copied">Copiar</span><span v-show="copied" aria-live="polite">Copiado</span>
+          </button>
+        </div>
+        <a class="cta primary" href="#playground" v-pre><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-sliders" aria-hidden="true"><path d="M3 6h18"/><path d="M15 4v4"/><path d="M3 12h18"/><path d="M8 10v4"/><path d="M3 18h18"/><path d="M13 16v4"/></svg></span>Experimente o playground</a>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot band" v-pre>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <a class="brand" href="../"><span class="tile"><svg viewBox="0 0 64 64" width="36" height="36" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="14" fill="#0d1424"/><path d="M23 41 L31 44 L22 59 L14 56 Z" fill="#c4501b"/><rect class="th-cursor" x="12" y="45" width="40" height="9" rx="1.5" fill="#34e3a4"/><path d="M33 40 h3 v6 h-3 Z M39 39 h3 v7 h-3 Z" fill="#f6a823"/><path d="M33 19 L48 20 L47 31 L41 41 L30 43 L26 33 Z" fill="#f6a823"/><path d="M41 24 L47 25 L45 33 L40 40 L37 34 Z" fill="#ffe6b8"/><path d="M29 21 L40 26 L36 39 L21 51 L23 35 Z" fill="#c4501b"/><path d="M33 12 L44 8 L50 13 L48 21 L37 22 Z" fill="#f6a823"/><path d="M48 12 L56 15 L53 21 L50 19 L48 20 Z" fill="#c4501b"/><path d="M40 11 L48 12 L46 14 L41 14 Z" fill="#0d1424"/><circle cx="44.5" cy="15.5" r="1.9" fill="#0d1424"/><circle cx="45.1" cy="14.9" r="0.6" fill="#ffe6b8"/></svg></span><span>ttyhawk</span></a>
+        <p style="color:var(--muted);margin:1rem 0 0;max-width:36ch">Saiba o que o terminal consegue fazer, em uma chamada minúscula.</p>
+        <p style="margin:1.2rem 0 0;font-size:.88rem;color:var(--muted)">Feito com <a href="https://github.com/kwy404/monsoon" style="color:var(--ink)">Monsoon</a>, <a href="https://github.com/kwy404/Voodoo.js" style="color:var(--ink)">Voodoo.js</a> e <a href="https://github.com/kwy404/glyphfox" style="color:var(--ink)">glyphfox</a></p>
+      </div>
+      <div>
+        <strong>Documentação</strong>
+        <ul>
+          <li><a href="#playground">Playground</a></li>
+          <li><a href="#rules">Regras</a></li>
+          <li><a href="#api">API</a></li>
+          <li><a href="#bench">Benchmarks</a></li>
+          <li><a href="#faq">FAQ</a></li>
+        </ul>
+      </div>
+      <div>
+        <strong>Projeto</strong>
+        <ul>
+          <li><a href="https://github.com/kwy404/ttyhawk"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-git-branch" aria-hidden="true"><circle cx="6" cy="4.5" r="2.5"/><path d="M6 7v10"/><circle cx="6" cy="19.5" r="2.5"/><circle cx="18" cy="10" r="2.5"/><path d="M15.5 10H10a4 4 0 0 0-4 4"/></svg></span>GitHub</a></li>
+          <li><a href="https://www.npmjs.com/package/ttyhawk"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-package" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7Z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/><path d="M7.5 4.5l9 5"/></svg></span>npm</a></li>
+          <li><a href="https://github.com/kwy404/ttyhawk/blob/main/CHANGELOG.md"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-timer" aria-hidden="true"><circle cx="12" cy="14" r="8"/><path d="M10 2h4"/><path d="M12 2v4"/><path d="M12 14l3-3"/></svg></span>Changelog</a></li>
+          <li><a href="https://github.com/kwy404/ttyhawk/blob/main/SECURITY.md"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-shield" aria-hidden="true"><path d="M12 2l8 3v6.5c0 4.8-3.3 8.6-8 10.5-4.7-1.9-8-5.7-8-10.5V5Z"/></svg></span>Segurança</a></li>
+        </ul>
+      </div>
+      <div>
+        <strong>Mais</strong>
+        <ul>
+          <li><a href="https://github.com/kwy404/monsoon"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-leaf" aria-hidden="true"><path d="M5 19C4 10 10 4 20 4c0 10-6 16-15 15Z"/><path d="M2 22L13 11"/></svg></span>Monsoon</a></li>
+          <li><a href="https://github.com/kwy404/Voodoo.js"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-zap" aria-hidden="true"><path d="M13.5 2L4 14h7l-1.5 8L20 10h-7Z"/></svg></span>Voodoo.js</a></li>
+          <li><a href="https://github.com/kwy404/glyphfox"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-sparkles" aria-hidden="true"><path d="M10 5Q10.96 12.04 18 13Q10.96 13.96 10 21Q9.04 13.96 2 13Q9.04 12.04 10 5Z"/><path d="M19 2Q19.36 4.64 22 5Q19.36 5.36 19 8Q18.64 5.36 16 5Q18.64 4.64 19 2Z"/></svg></span>glyphfox</a></li>
+          <li><a href="https://github.com/kwy404"><span class="ico"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.112" stroke-linecap="round" stroke-linejoin="round" class="glyphfox glyphfox-external-link gf-rtl" aria-hidden="true"><style>[dir=rtl] .gf-rtl,.gf-rtl:dir(rtl){transform:scaleX(-1)}</style><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/><path d="M11 13l9-9"/><path d="M14 4h6v6"/></svg></span>kwy404</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <a href="https://github.com/kwy404">Licença MIT. Feito por Alexandre Kohler</a>
+      <span class="mono">ttyhawk 0.1.0</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  // Header condense, scroll reveal with stagger, number counters and hero
+  // parallax. Everything stays static when motion is reduced.
+  (function () {
+    var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var bar = document.querySelector('.topbar');
+    var onScroll = function () { bar.classList.toggle('scrolled', window.scrollY > 12); };
+    onScroll();
+    addEventListener('scroll', onScroll, { passive: true });
+
+    var count = function (el) {
+      var target = parseFloat(el.getAttribute('data-count'));
+      var dec = Number(el.getAttribute('data-dec') || 0);
+      var suffix = el.getAttribute('data-suffix') || '';
+      if (reduce || !target) return;
+      var start = Date.now();
+      var tick = function () {
+        var t = Math.min(1, (Date.now() - start) / 1300);
+        var e = 1 - Math.pow(1 - t, 3);
+        el.textContent = (target * e).toFixed(dec) + suffix;
+        if (t < 1) setTimeout(tick, 16);
+      };
+      tick();
+    };
+    var els = document.querySelectorAll('.reveal');
+    var show = function (el) {
+      el.classList.add('in');
+      if (el.hasAttribute('data-count')) count(el);
+      el.querySelectorAll('[data-count]').forEach(count);
+    };
+    if (!('IntersectionObserver' in window) || reduce) {
+      els.forEach(function (e) { e.classList.add('in'); });
+    } else {
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (en) {
+          if (!en.isIntersecting) return;
+          show(en.target);
+          io.unobserve(en.target);
+        });
+      }, { rootMargin: '0px 0px -6% 0px' });
+      els.forEach(function (e) { io.observe(e); });
+    }
+
+    var stage = document.getElementById('stage');
+    if (stage && !reduce && matchMedia('(pointer: fine)').matches) {
+      document.querySelector('.hero').addEventListener('pointermove', function (ev) {
+        var r = stage.getBoundingClientRect();
+        stage.style.setProperty('--px', Math.max(-1, Math.min(1, (ev.clientX - r.left) / r.width - 0.5)).toFixed(3));
+        stage.style.setProperty('--py', Math.max(-1, Math.min(1, (ev.clientY - r.top) / r.height - 0.5)).toFixed(3));
+      });
+    }
+  })();
+</script>
+<script type="module">
+/* ttyhawk 0.1.0, inlined from src/index.js by scripts/build-site.mjs */
+const G=globalThis;function defaultStream(){const p=G.process;return p?p.stdout:undefined;}
+function defaultEnv(){try{const p=G.process;if(p&&p.env)return p.env;}catch{}
+try{return G.Deno.env.toObject();}catch{return{};}}
+function defaultPlatform(){const p=G.process;if(p&&typeof p.platform==='string')return p.platform;const d=G.Deno;if(d&&d.build)return d.build.os==='windows'?'win32':d.build.os;return'';}
+let cachedOs;let cachedRelease='';function defaultOsRelease(){try{const p=G.process;const os=p&&typeof p.getBuiltinModule==='function'?p.getBuiltinModule('os'):undefined;if(os){if(os!==cachedOs){cachedRelease=String(os.release());cachedOs=os;}
+return cachedRelease;}
+if(G.Deno&&typeof G.Deno.osRelease==='function')return String(G.Deno.osRelease());}catch{}
+return'';}
+function defaultArgs(){const d=G.Deno;if(d&&Array.isArray(d.args))return d.args;const p=G.process;return p&&Array.isArray(p.argv)?p.argv.slice(2):[];}
+function reader(env){const seen=new Map();return(key)=>{if(seen.has(key))return seen.get(key);let value;try{const raw=env[key];value=raw==null?undefined:String(raw);}catch{value=undefined;}
+seen.set(key,value);return value;};}
+const filled=(v)=>v!==undefined&&v!=='';function version(v){return String(v||'').split(/[.-]/).map((n)=>parseInt(n,10)||0);}
+function flag(args,name){let found;for(const arg of args){if(arg==='--')break;if(arg==='--'+name||arg==='--'+name+'s')found='true';else if(arg==='--no-'+name||arg==='--no-'+name+'s')found='false';else if(arg.startsWith('--'+name+'='))found=arg.slice(name.length+3).toLowerCase();}
+return found;}
+function forcing(v,fromFlag){if(!filled(v))return undefined;const s=(v).trim().toLowerCase();if(s==='0'||s==='false'||s==='never')return 0;if(s==='true'||s==='always')return true;if(fromFlag){if(s==='16')return 1;if(s==='256')return 2;if(s==='16m'||s==='full'||s==='truecolor'||s==='24bit')return 3;return/^[123]$/.test(s)?(Number(s)):undefined;}
+if(/^\d+$/.test(s))return(Math.min(Number(s),3));return true;}
+function context(options){const get=reader(options.env||defaultEnv());let info;const platform=options.platform!==undefined?options.platform:defaultPlatform();const args=Array.isArray(options.argv)?options.argv:options.argv===true?defaultArgs():null;return{get,platform,args,options,ci:()=>info||(info=ci(get))};}
+const PROVIDERS=[['GitHub Actions','GITHUB_ACTIONS'],['GitLab CI','GITLAB_CI'],['CircleCI','CIRCLECI'],['Travis CI','TRAVIS'],['Buildkite','BUILDKITE'],['Azure Pipelines','TF_BUILD'],['Jenkins','JENKINS_URL BUILD_ID'],['TeamCity','TEAMCITY_VERSION'],['Bitbucket Pipelines','BITBUCKET_COMMIT'],['Vercel','VERCEL'],['Vercel','NOW_BUILDER'],['Netlify','NETLIFY'],];function ci(get){const flagValue=get('CI');if(flagValue==='false'||flagValue==='0')return{isCI:false,name:null};for(const[name,keys]of PROVIDERS){if(keys.split(' ').every((k)=>filled(get(k))))return{isCI:true,name};}
+return{isCI:filled(flagValue)||filled(get('CONTINUOUS_INTEGRATION')),name:null};}
+const CI_COLOR={'GitHub Actions':3,CircleCI:3,'GitLab CI':2,'Travis CI':2,Buildkite:2,'Azure Pipelines':1,};function windowsLevel(release){if(!release)return 3;const[major,,build=0]=version(release);if(major<10)return 1;if(build>=14931)return 3;if(build>=10586)return 2;return 1;}
+function sniff(c,cliColor){const{get}=c;const term=(get('TERM')||'').toLowerCase();if(term==='dumb')return 0;if(c.platform==='win32'){if(filled(get('WT_SESSION')))return 3;return windowsLevel(c.options.osRelease!==undefined?c.options.osRelease:defaultOsRelease());}
+const info=c.ci();if(info.isCI){if(info.name==='TeamCity'){const[major,minor]=version(get('TEAMCITY_VERSION'));return major>9||(major===9&&minor>=1)?1:0;}
+const level=info.name&&CI_COLOR[(info.name)];if(level)return(level);}
+const colorterm=(get('COLORTERM')||'').toLowerCase();if(colorterm==='truecolor'||colorterm==='24bit')return 3;switch(get('TERM_PROGRAM')){case'iTerm.app':return version(get('TERM_PROGRAM_VERSION'))[0]>=3?3:2;case'Apple_Terminal':return 2;case'vscode':case'WezTerm':case'ghostty':return 3;}
+if(/^(?:xterm-kitty|xterm-ghostty|wezterm|alacritty|foot)$|-(?:truecolor|24bit|direct)$/.test(term))return 3;if(/-256(?:color)?$/.test(term))return 2;if(/^(?:xterm|screen|tmux|vt[12]\d\d|rxvt|ansi|cygwin|linux|konsole|putty|eterm)|color/.test(term))return 1;if(colorterm||cliColor)return 1;return 0;}
+function color(c,tty){const{get}=c;let force=c.args?forcing(flag(c.args,'color'),true):undefined;if(force===undefined)force=forcing(get('FORCE_COLOR'),false);if(force===0)return 0;if(typeof force==='number')return force;const cli=get('CLICOLOR');if(force===undefined){if(filled(get('NO_COLOR'))||filled(get('NODE_DISABLE_COLORS')))return 0;const cliForce=get('CLICOLOR_FORCE');if(filled(cliForce)&&cliForce!=='0')force=true;else if(cli==='0')return 0;}
+if(!force&&!tty)return 0;const level=sniff(c,filled(cli)&&cli!=='0');return force&&level===0?1:level;}
+function unicode(c){const{get}=c;const term=get('TERM');if(c.platform!=='win32'){if(term==='linux')return false;const locale=get('LC_ALL')||get('LC_CTYPE')||get('LANG')||'';const dot=locale.indexOf('.');if(dot===-1)return true;return/^utf-?8$/i.test(locale.slice(dot+1).split('@')[0]);}
+const program=get('TERM_PROGRAM');return(filled(get('WT_SESSION'))||filled(get('TERMINUS_SUBLIME'))||get('ConEmuTask')==='{cmd::Cmder}'||program==='vscode'||program==='Terminus-Sublime'||program==='WezTerm'||term==='xterm-256color'||term==='alacritty'||term==='rxvt-unicode'||term==='rxvt-unicode-256color'||get('TERMINAL_EMULATOR')==='JetBrains-JediTerm'||c.ci().isCI);}
+function hyperlinks(c,tty){const{get}=c;const forced=get('FORCE_HYPERLINK');if(filled(forced))return!/^(?:0|false)$/i.test((forced).trim());if(c.args){const f=flag(c.args,'hyperlink');if(f==='false'||f==='never'||f==='0')return false;if(f==='true'||f==='always'||f==='1')return true;}
+if(!tty||get('TERM')==='dumb')return false;if(filled(get('WT_SESSION')))return true;if(c.ci().isCI)return false;const v=version(get('TERM_PROGRAM_VERSION'));switch(get('TERM_PROGRAM')){case'iTerm.app':return v[0]>3||(v[0]===3&&v[1]>=1);case'WezTerm':return v[0]>=20200620;case'vscode':return v[0]>1||(v[0]===1&&v[1]>=72);case'ghostty':return true;}
+if(c.platform==='win32')return false;const vte=get('VTE_VERSION');if(filled(vte)){const[a,b=0,d=0]=version(vte);return(/^\d+$/.test((vte))?a:a*10000+b*100+d)>5000;}
+return/^(?:xterm-kitty|xterm-ghostty|wezterm|alacritty|foot)$/.test(get('TERM')||'');}
+function positive(v){const n=Number(v);return Number.isInteger(n)&&n>0?n:0;}
+function size(stream,get){let columns=0;let rows=0;if(stream){columns=positive(stream.columns);rows=positive(stream.rows);if((!columns||!rows)&&typeof stream.getWindowSize==='function'){try{const[c,r]=stream.getWindowSize();columns=columns||positive(c);rows=rows||positive(r);}catch{}}}
+return{columns:columns||positive(get('COLUMNS'))||80,rows:rows||positive(get('LINES'))||24,};}
+function isTTYOf(stream,options){return options.isTTY!==undefined?Boolean(options.isTTY):Boolean(stream&&stream.isTTY);}
+export function detect(stream=defaultStream(),options={}){const c=context(options);const tty=isTTYOf(stream,options);const info=c.ci();const{columns,rows}=size(stream,c.get);return{isTTY:tty,colorLevel:color(c,tty),unicode:unicode(c),hyperlinks:hyperlinks(c,tty),columns,rows,isCI:info.isCI,ciName:info.name,};}
+export function colorLevel(stream=defaultStream(),options={}){return color(context(options),isTTYOf(stream,options));}
+export function supportsUnicode(options={}){return unicode(context(options));}
+export function supportsHyperlinks(stream=defaultStream(),options={}){return hyperlinks(context(options),isTTYOf(stream,options));}
+export function isCI(options={}){return context(options).ci().isCI;}
+export function ciName(options={}){return context(options).ci().name;}
+export function terminalSize(stream=defaultStream(),options={}){return size(stream,context(options).get);}
+const DEPTHS=[1,4,8,24];export function toColorDepth(level){const depth=DEPTHS[level];if(depth===undefined)throw new RangeError('ttyhawk: color level must be 0, 1, 2 or 3, got '+String(level));return(depth);}
+export function fromColorDepth(depth){const level=DEPTHS.indexOf(depth);if(level===-1)throw new RangeError('ttyhawk: color depth must be 1, 4, 8 or 24, got '+String(depth));return(level);}
+/* website islands */
+const T = {"lang":"pt","langName":"Português","title":"Detectar cores e unicode no terminal com Node | ttyhawk","metaDescription":"Saiba se o terminal suporta cores, truecolor, unicode e hyperlinks, e detecte CI, em uma chamada. Respeita NO_COLOR e FORCE_COLOR. Zero dependências.","ogTitle":"ttyhawk: detecção de recursos do terminal em uma chamada minúscula","skip":"Pular para o conteúdo","navPlayground":"Playground","navRules":"Regras","navApi":"API","navBench":"Benchmarks","navFaq":"FAQ","langLabel":"Idioma","themeLabel":"Alternar modo escuro","heroEyebrow":"Zero dependências. Node, Bun, Deno e o navegador.","heroTitleA":"Saiba o que o terminal","heroTitleB":"consegue fazer, em uma chamada minúscula.","heroLead":"Profundidade de cor, unicode, links clicáveis, tamanho e CI, respondidos por um único conjunto de regras consistente que respeita NO_COLOR, FORCE_COLOR e CLICOLOR, com todas as entradas injetáveis para testes.","copy":"Copiar","copied":"Copiado","copyLabel":"Copiar o comando de instalação","ctaPlayground":"Experimente o playground","ctaDocs":"Leia a documentação","statSize":"min + gzip","statDeps":"dependências","statTests":"testes, 100% de cobertura","statCi":"provedores de CI","pgEyebrow":"Playground ao vivo","pgTitle":"Mude o ambiente e veja o hawk se adaptar","pgLead":"Este é o código-fonte real do ttyhawk rodando no seu navegador. Escolha um terminal, ative e desative variáveis e veja a detecção e a saída de exemplo mudarem em cada nível.","pgTerminal":"Terminal","pgPlatform":"Plataforma","pgTty":"A saída é um TTY","pgTtyHint":"Desligado significa redirecionado para um arquivo ou outro programa","pgCi":"Provedor de CI","pgNone":"Nenhum","pgUnset":"não definido","pgNoColor":"NO_COLOR=1","pgClicolorForce":"CLICOLOR_FORCE=1","pgFlag":"Flag de linha de comando (argv: true)","pgLocale":"Locale (LANG)","pgExtra":"Mais variáveis, uma KEY=value por linha","pgExtraPlaceholder":"COLUMNS=100","pgReset":"Redefinir","pgEnvTitle":"Ambiente passado como env","pgDecided":"Decidido por","pgDecidedNone":"padrões","pgLevel0":"sem cor","pgLevel1":"16 cores","pgLevel2":"256 cores","pgLevel3":"truecolor","pgNative":"Equivalente ao getColorDepth() do Node","pgBits":"bit","pgSample":"Saída de exemplo","pgTests":"testes aprovados","pgWarn":"opção obsoleta","pgFail":"falha no build","pgDocs":"docs","pgSpinner":"spinner","pgBox":"caixa","pgPalette":"paleta","pgGradient":"gradiente","pgNoTty":"redirecionado: apenas texto simples","whyEyebrow":"Por que existe","whyTitle":"Uma pergunta, quatro pacotes, quatro conjuntos de regras","why1Title":"Respostas espalhadas","why1Body":"Cor, unicode, hyperlinks e CI ficavam cada um em um pacote diferente, cada um com sua própria ideia de qual variável vence. Dois deles liam o mesmo TERM e ainda assim discordavam.","why2Title":"Padrões seguidos à risca","why2Body":"NO_COLOR, FORCE_COLOR e CLICOLOR são convenções documentadas. O ttyhawk as implementa exatamente como foram escritas, em uma ordem de precedência publicada no README e garantida por testes.","why3Title":"Testável desde a concepção","why3Body":"Passe env, argv, platform, osRelease e isTTY para obter uma resposta determinística. Sem alterar variáveis globais, sem importar de novo, sem CI instável porque o runner tinha um TTY.","featEyebrow":"Recursos","featTitle":"Tudo o que uma CLI precisa saber antes de imprimir","f1Title":"Nível de cor de 0 a 3","f1Body":"Sem cor, 16, 256 ou truecolor, a partir de TERM, COLORTERM, TERM_PROGRAM, builds do Windows e visualizadores de log de CI.","f2Title":"As convenções, do jeito certo","f2Body":"NO_COLOR e FORCE_COLOR ignoram valores vazios, FORCE_COLOR=0..3 define níveis exatos, CLICOLOR e CLICOLOR_FORCE se comportam como especificado.","f3Title":"Unicode que aparece direito","f3Body":"Conhece o console do Linux, os consoles antigos do Windows, o Windows Terminal, o VS Code e locales que não são UTF-8.","f4Title":"Links clicáveis","f4Body":"Suporte a OSC 8 para iTerm, WezTerm, VS Code, ghostty, kitty, VTE, foot e Windows Terminal, com FORCE_HYPERLINK.","f5Title":"Onze provedores de CI","f5Body":"GitHub Actions, GitLab, CircleCI, Travis, Buildkite, Azure, Jenkins, TeamCity, Bitbucket, Vercel, Netlify, e CI=false para desativar.","f6Title":"Tamanho com alternativas","f6Body":"Colunas e linhas a partir do stream, depois COLUMNS e LINES, depois 80 por 24. Nunca lança erro.","f7Title":"Todo runtime","f7Body":"Node 18+, Bun, Deno 2 com ou sem permissões, e navegadores. ESM, CommonJS e tipos.","f8Title":"Fala a língua do Node","f8Body":"toColorDepth e fromColorDepth convertem níveis para a profundidade em bits do getColorDepth do Node, com testes de paridade.","rulesEyebrow":"Precedência","rulesTitle":"Quem vence, em ordem","rulesLead":"A primeira regra que se aplica decide o nível de cor. Tudo abaixo é coberto por testes com ambientes injetados.","r1":"Flags de linha de comando como --no-color e --color=256, apenas quando você passa argv: true.","r2":"FORCE_COLOR: 0 ou false desliga a cor, 1 a 3 definem o nível, true força a cor na profundidade detectada.","r3":"NO_COLOR e NODE_DISABLE_COLORS: qualquer valor não vazio desliga a cor.","r4":"CLICOLOR_FORCE força a cor, depois CLICOLOR=0 a desliga.","r5":"Sem TTY significa sem cor, a menos que uma regra acima a tenha forçado. TERM=dumb significa sem cor.","r6":"Windows Terminal e o número de build do Windows, depois os visualizadores de log de CI.","r7":"COLORTERM, TERM_PROGRAM e, por fim, o nome do TERM.","codeEyebrow":"Como usar","codeTitle":"Superfície pequena, respostas precisas","tabQuick":"Primeiros passos","tabTest":"Testes","tabCli":"Flags de CLI","tabNode":"Ponte com o Node","apiNote":"Todas as funções recebem as mesmas opções: env, argv, platform, osRelease e isTTY. A referência completa, com todas as regras, está no README.","apiReadme":"Referência completa da API","diffEyebrow":"Diferenças verificadas","diffTitle":"Onde o ttyhawk responde diferente","diffLead":"Cada cenário foi executado no ttyhawk e nos pacotes populares de propósito único, sempre em um processo novo. Estes são os casos em que as respostas diferem; o README explica o motivo de cada um.","diffScenario":"Cenário","diffCheck":"Pacote","diffTheirs":"Resposta deles","diffOurs":"ttyhawk","benchEyebrow":"Benchmarks","benchTitle":"Números honestos","benchLead":"Operações por segundo, mediana de cinco execuções, com todas as bibliotecas lendo o mesmo process.env. No Windows cada leitura de process.env é lenta, e o ttyhawk lê mais variáveis porque segue mais regras, então fica atrás por chamada. Com um objeto env simples, ele é o mais rápido. De qualquer forma, a detecção roda uma vez na inicialização.","benchMachine":"Node v24.16.0, AMD Ryzen 7 7800X3D, Windows 10","sizeEyebrow":"Tamanho","sizeTitle":"Menor que um print deste parágrafo","sizeLead":"Medido na entrada ESM com terser e gzip. Sem dependências, sem efeitos colaterais, exports nomeados compatíveis com tree shaking.","sizeGzip":"min + gzip","sizeBrotli":"min + brotli","sizeExports":"exports nomeados","compatEyebrow":"Compatibilidade","compatTitle":"Roda onde a sua CLI roda","compatRuntime":"Runtime","compatStatus":"Status","compatNode":"Testado em CI no Linux, Node 24 também no Windows e no macOS","compatBun":"Smoke tests em CI","compatDeno":"Smoke tests em CI, com e sem --allow-env e --allow-sys","compatBrowser":"Funciona: informa que não há TTY nem cor, a menos que você passe opções","faqEyebrow":"FAQ","faqTitle":"Perguntas frequentes","q1":"Por que colorLevel é 0 nos meus logs de CI?","a1":"Os runners de CI não conectam um TTY ao seu processo. Defina FORCE_COLOR=1 (ou 2, 3) no job, como a maioria dos pipelines já faz para outras ferramentas.","q2":"FORCE_COLOR realmente vence NO_COLOR?","a2":"Sim, como no Node. NO_COLOR é uma preferência geral do usuário e FORCE_COLOR normalmente é definido para um job ou um comando específico, então a configuração mais específica vence. Flags de linha de comando vencem as duas.","q3":"Por que as flags de linha de comando vêm desligadas por padrão?","a3":"Uma biblioteca que lê process.argv reage a flags destinadas a outro programa. Passe argv: true apenas no ponto de entrada da sua CLI.","q4":"Ele imprime códigos ANSI?","a4":"Não. Ele apenas detecta. Combine com qualquer biblioteca de cores, ou escreva os códigos de escape você mesmo.","q5":"Posso usar no navegador?","a5":"Sim. Sem opções, ele informa que não há TTY nem cor e um tamanho de 80 por 24. O playground acima roda a biblioteca real no seu navegador.","footerTagline":"Saiba o que o terminal consegue fazer, em uma chamada minúscula.","footerProject":"Projeto","footerMore":"Mais","footerChangelog":"Changelog","footerSecurity":"Segurança","footerLicense":"Licença MIT. Feito por Alexandre Kohler","builtWith":"Feito com","builtAnd":"e","notFoundTitle":"Página não encontrada","notFoundBody":"O falcão deu duas voltas e não encontrou nada aqui.","notFoundBack":"Voltar para a página inicial","heroBadge":"v0.1.0 já está no ar","heroLive":"ao vivo","heroScenario":"Cenário","heroTrust":"Roda em","fanColor":"cor","fanUnicode":"unicode","fanLinks":"links","fanCi":"CI","fanOne":"um só conjunto de regras","matrixEyebrow":"Comparativo","matrixTitle":"Um pacote no lugar de quatro","matrixLead":"O que cada pacote cobre, conferido no código-fonte e nos cenários da próxima tabela.","matrixFeature":"Recurso","m1":"Nível de cor de 0 a 3","m2":"Respeita NO_COLOR","m3":"Respeita CLICOLOR e CLICOLOR_FORCE","m4":"Detecção de unicode","m5":"Detecção de hyperlinks OSC 8","m6":"Detecção de provedor de CI","m7":"Objeto env injetável para testes","m8":"Lê flags de linha de comando só quando você pede","m9":"Zero dependências","matrixYes":"Sim","matrixNo":"Não","matrixPartial":"Parcial","matrixNa":"Não coberto","matrixNote":"Parcial: o supports-color sempre lê as flags na exportação padrão; createSupportsColor aceita sniffFlags: false.","ctaTitle":"Dê à sua CLI olhos de falcão","ctaLead":"Um import, uma chamada, e a saída se adapta a qualquer terminal em que for parar.","footerDocs":"Documentação","benchUnit":"ops/s","codeCopy":"Copiar código"};
+// Website islands, rendered with Voodoo.js. `detect` and `toColorDepth` come
+// from the ttyhawk source inlined just above this code, and `T` holds the
+// strings of the current language.
+const V = window.V;
+
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+// Runs after Voodoo has flushed its DOM updates (a macrotask, so it also works in background tabs).
+const after = (fn) => setTimeout(fn, 0);
+
+/* ---------- terminal presets and CI providers ---------- */
+
+const PRESETS = [
+  { id: 'iterm', label: 'iTerm2 3.5 (macOS)', platform: 'darwin', env: { TERM: 'xterm-256color', TERM_PROGRAM: 'iTerm.app', TERM_PROGRAM_VERSION: '3.5.4', COLORTERM: 'truecolor', LANG: 'en_US.UTF-8' } },
+  { id: 'apple', label: 'Apple Terminal (macOS)', platform: 'darwin', env: { TERM: 'xterm-256color', TERM_PROGRAM: 'Apple_Terminal', TERM_PROGRAM_VERSION: '455', LANG: 'en_US.UTF-8' } },
+  { id: 'vscode', label: 'VS Code 1.95', platform: 'linux', env: { TERM: 'xterm-256color', TERM_PROGRAM: 'vscode', TERM_PROGRAM_VERSION: '1.95.3', COLORTERM: 'truecolor' } },
+  { id: 'ghostty', label: 'Ghostty 1.1', platform: 'darwin', env: { TERM: 'xterm-ghostty', TERM_PROGRAM: 'ghostty', TERM_PROGRAM_VERSION: '1.1.3', COLORTERM: 'truecolor' } },
+  { id: 'wezterm', label: 'WezTerm', platform: 'linux', env: { TERM: 'xterm-256color', TERM_PROGRAM: 'WezTerm', TERM_PROGRAM_VERSION: '20240203-110809-5046fc22' } },
+  { id: 'kitty', label: 'kitty', platform: 'linux', env: { TERM: 'xterm-kitty', COLORTERM: 'truecolor' } },
+  { id: 'gnome', label: 'GNOME Terminal (VTE 0.76)', platform: 'linux', env: { TERM: 'xterm-256color', VTE_VERSION: '7600', COLORTERM: 'truecolor' } },
+  { id: 'alacritty', label: 'Alacritty', platform: 'linux', env: { TERM: 'alacritty' } },
+  { id: 'tmux', label: 'tmux', platform: 'linux', env: { TERM: 'tmux-256color', TMUX: '/tmp/tmux-1000/default,1,0' } },
+  { id: 'xterm', label: 'xterm', platform: 'linux', env: { TERM: 'xterm' } },
+  { id: 'linux', label: 'Linux console', platform: 'linux', env: { TERM: 'linux' } },
+  { id: 'wt', label: 'Windows Terminal', platform: 'win32', osRelease: '10.0.22631', env: { WT_SESSION: '3f2a9c1e-7b1d' } },
+  { id: 'conhost', label: 'Windows 10 console', platform: 'win32', osRelease: '10.0.19045', env: {} },
+  { id: 'win81', label: 'Windows 8.1 console', platform: 'win32', osRelease: '6.3.9600', env: {} },
+  { id: 'dumb', label: 'Emacs shell (TERM=dumb)', platform: 'linux', env: { TERM: 'dumb' } },
+  { id: 'bare', label: 'No TERM at all', platform: 'linux', env: {} },
+];
+
+const CIS = [
+  { id: 'none', label: T.pgNone, env: {} },
+  { id: 'gha', label: 'GitHub Actions', env: { CI: 'true', GITHUB_ACTIONS: 'true' } },
+  { id: 'gitlab', label: 'GitLab CI', env: { CI: 'true', GITLAB_CI: 'true' } },
+  { id: 'circle', label: 'CircleCI', env: { CI: 'true', CIRCLECI: 'true' } },
+  { id: 'travis', label: 'Travis CI', env: { CI: 'true', TRAVIS: 'true' } },
+  { id: 'buildkite', label: 'Buildkite', env: { CI: 'true', BUILDKITE: 'true' } },
+  { id: 'azure', label: 'Azure Pipelines', env: { TF_BUILD: 'True' } },
+  { id: 'jenkins', label: 'Jenkins', env: { JENKINS_URL: 'https://ci.example/', BUILD_ID: '42' } },
+  { id: 'teamcity', label: 'TeamCity', env: { TEAMCITY_VERSION: '2024.03' } },
+  { id: 'bitbucket', label: 'Bitbucket Pipelines', env: { CI: 'true', BITBUCKET_COMMIT: 'a1b2c3d' } },
+  { id: 'vercel', label: 'Vercel', env: { CI: '1', VERCEL: '1' } },
+  { id: 'netlify', label: 'Netlify', env: { NETLIFY: 'true' } },
+  { id: 'generic', label: 'CI=true', env: { CI: 'true' } },
+];
+
+const LISTS = { preset: PRESETS, ci: CIS };
+
+/* ---------- color helpers for the simulated terminal ---------- */
+
+const ANSI16 = ['#000000', '#cd3131', '#0dbc79', '#e5e510', '#2472c8', '#bc3fbc', '#11a8cd', '#e5e5e5',
+  '#666666', '#f14c4c', '#23d18b', '#f5f543', '#3b8eea', '#d670d6', '#29b8db', '#ffffff'];
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const hex = (c) => '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+const near16 = (h) => {
+  const [r, g, b] = rgb(h);
+  let best = ANSI16[0];
+  let dist = Infinity;
+  for (const c of ANSI16) {
+    const [x, y, z] = rgb(c);
+    const d = (r - x) ** 2 + (g - y) ** 2 + (b - z) ** 2;
+    if (d < dist) { dist = d; best = c; }
+  }
+  return best;
+};
+const CUBE = [0, 95, 135, 175, 215, 255];
+const q256 = (h) => hex(rgb(h).map((v) => CUBE.reduce((a, c) => (Math.abs(c - v) < Math.abs(a - v) ? c : a))));
+const at = (h, level) => (level === 1 ? near16(h) : level === 2 ? q256(h) : h);
+const paint = (text, h, level, bold) => (level === 0 ? esc(text) : `<span style="color:${at(h, level)}${bold ? ';font-weight:700' : ''}">${esc(text)}</span>`);
+const mix = (a, b, t) => hex(rgb(a).map((v, i) => v + (rgb(b)[i] - v) * t));
+const ramp = (t) => (t < 0.5 ? mix('#f6a823', '#c4501b', t * 2) : mix('#c4501b', '#34e3a4', (t - 0.5) * 2));
+
+function swatches(level) {
+  if (level === 0) return '';
+  const n = level === 1 ? 16 : level === 2 ? 32 : 64;
+  const cells = [];
+  for (let i = 0; i < n; i++) cells.push(level === 1 ? ANSI16[i] : at(ramp(i / (n - 1)), level));
+  return `<span class="swatches" aria-hidden="true">${cells.map((c) => `<i style="background:${c}"></i>`).join('')}</span>`;
+}
+
+function jsonLine(r) {
+  const v = (x) => (typeof x === 'string' ? `<span class="s">'${esc(x)}'</span>` : `<span class="n">${esc(String(x))}</span>`);
+  const keys = ['isTTY', 'colorLevel', 'unicode', 'hyperlinks', 'columns', 'rows', 'isCI', 'ciName'];
+  return '<span class="pu">{</span>\n' + keys.map((k) => `  <span class="k">${k}</span><span class="pu">:</span> ${v(r[k])}`).join('<span class="pu">,</span>\n') + '\n<span class="pu">}</span>';
+}
+
+const LEVEL_NAMES = () => [T.pgLevel0, T.pgLevel1, T.pgLevel2, T.pgLevel3];
+
+function sample(r) {
+  const L = r.colorLevel;
+  const u = r.unicode;
+  const ok = u ? '\u2714' : 'v';
+  const warn = u ? '\u26a0' : '!';
+  const bad = u ? '\u2716' : 'x';
+  const spin = u ? '\u280b \u2819 \u2839 \u2838 \u283c \u2834' : '| / - \\';
+  const box = u ? ['\u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e', '\u2502 ttyhawk \u2502', '\u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256f'] : ['+---------+', '| ttyhawk |', '+---------+'];
+  const url = 'https://kwy404.github.io/ttyhawk/';
+  const link = r.hyperlinks ? `<span class="lnk" title="${url}">${esc(T.pgDocs)}</span>` : `${esc(T.pgDocs)} (${url})`;
+  const title = L >= 2 ? [...'ttyhawk'].map((ch, i) => paint(ch, ramp(i / 6), L, true)).join('') : paint('ttyhawk', '#f6a823', L, true);
+  const lines = [
+    `${title} ${paint(LEVEL_NAMES()[L], '#7d8aa3', L)}`,
+    `${paint(ok, '#23d18b', L, true)} ${paint('128 ' + T.pgTests, '#23d18b', L)}`,
+    `${paint(warn, '#f5c543', L, true)} ${paint(T.pgWarn, '#f5c543', L)}`,
+    `${paint(bad, '#f14c4c', L, true)} ${paint(T.pgFail, '#f14c4c', L)}`,
+    `${paint(spin, '#29b8db', L)}  <span class="c">${esc(T.pgSpinner)}</span>`,
+    ...box.map((b) => paint(b, '#c4501b', L)),
+    `${link}`,
+  ];
+  if (L === 0 && !r.isTTY) lines.push(`<span class="c">${esc(T.pgNoTty)}</span>`);
+  return lines.join('\n');
+}
+
+/* ---------- islands ---------- */
+
+const defaults = () => ({
+  preset: 'iterm',
+  platform: 'darwin',
+  tty: true,
+  ci: 'none',
+  forceColor: '',
+  clicolor: '',
+  noColor: false,
+  clicolorForce: false,
+  flag: '',
+  locale: '',
+  extra: '',
+  openList: '',
+  active: 0,
+});
+
+function parseExtra(text) {
+  const env = {};
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    const key = (eq === -1 ? line : line.slice(0, eq)).trim();
+    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) env[key] = eq === -1 ? '' : line.slice(eq + 1);
+  }
+  return env;
+}
+
+V.component('hawk-playground', {
+  state: () => ({
+    ...defaults(),
+    presets: PRESETS,
+    cis: CIS,
+    platforms: ['linux', 'darwin', 'win32'],
+    forceColors: [{ v: '', label: T.pgUnset }, { v: '0', label: '0' }, { v: '1', label: '1' }, { v: '2', label: '2' }, { v: '3', label: '3' }, { v: 'true', label: 'true' }],
+    clicolors: [{ v: '', label: T.pgUnset }, { v: '0', label: '0' }, { v: '1', label: '1' }],
+    flags: [{ v: '', label: T.pgNone }, { v: '--no-color', label: '--no-color' }, { v: '--color', label: '--color' }, { v: '--color=256', label: '=256' }, { v: '--color=16m', label: '=16m' }],
+    locales: [{ v: '', label: T.pgUnset }, { v: 'en_US.UTF-8', label: 'UTF-8' }, { v: 'C', label: 'C' }, { v: 'en_US.ISO-8859-1', label: 'ISO-8859-1' }],
+  }),
+  computed: {
+    presetObj() { return PRESETS.find((p) => p.id === this.preset) || PRESETS[0]; },
+    presetLabel() { return this.presetObj.label; },
+    ciLabel() { return (CIS.find((c) => c.id === this.ci) || CIS[0]).label; },
+    env() {
+      const env = { ...this.presetObj.env, ...(CIS.find((c) => c.id === this.ci) || CIS[0]).env };
+      if (this.locale) env.LANG = this.locale;
+      if (this.noColor) env.NO_COLOR = '1';
+      if (this.forceColor) env.FORCE_COLOR = this.forceColor;
+      if (this.clicolor) env.CLICOLOR = this.clicolor;
+      if (this.clicolorForce) env.CLICOLOR_FORCE = '1';
+      return { ...env, ...parseExtra(this.extra) };
+    },
+    options() {
+      return { env: this.env, platform: this.platform, isTTY: this.tty, osRelease: this.presetObj.osRelease || '10.0.22631', argv: this.flag ? [this.flag] : false };
+    },
+    result() { return detect(null, this.options); },
+    depth() { return toColorDepth(this.result.colorLevel); },
+    hot() {
+      const base = this.result;
+      const same = (r) => r.colorLevel === base.colorLevel && r.unicode === base.unicode && r.hyperlinks === base.hyperlinks && r.isCI === base.isCI && r.columns === base.columns && r.rows === base.rows;
+      const keys = Object.keys(this.env).filter((k) => {
+        const env = { ...this.env };
+        delete env[k];
+        return !same(detect(null, { ...this.options, env }));
+      });
+      if (this.flag && !same(detect(null, { ...this.options, argv: false }))) keys.unshift(this.flag);
+      return keys;
+    },
+    decided() { return this.hot.length ? this.hot.join(', ') : T.pgDecidedNone; },
+    envHtml() {
+      const hot = this.hot;
+      const entries = Object.entries(this.env);
+      if (!entries.length) return '<span>{}</span>';
+      return entries.map(([k, v]) => `<span class="${hot.includes(k) ? 'hot' : ''}">${esc(k)}=${esc(v)}</span>`).join('');
+    },
+    termHtml() {
+      const r = this.result;
+      const cmd = this.flag ? 'node app.js ' + this.flag : 'node app.js';
+      return `<pre><span class="s">$</span> ${esc(cmd)}\n${jsonLine(r)}\n\n${sample(r)}</pre>`;
+    },
+    badgesHtml() {
+      const r = this.result;
+      const b = (on, text) => `<span class="cap ${on ? 'on' : 'off'}">${esc(text)}</span>`;
+      return [
+        b(r.colorLevel > 0, `colorLevel ${r.colorLevel}: ${LEVEL_NAMES()[r.colorLevel]}`),
+        b(r.unicode, `unicode ${r.unicode}`),
+        b(r.hyperlinks, `hyperlinks ${r.hyperlinks}`),
+        b(r.isCI, r.isCI ? `CI: ${r.ciName || 'generic'}` : 'isCI false'),
+        b(true, `${r.columns} x ${r.rows}`),
+      ].join('');
+    },
+    extraLines() { return Math.max(3, this.extra.split('\n').length); },
+    extraRows() { return this.extraLines; },
+    gutter() { return Array.from({ length: this.extraLines }, (_, i) => i + 1).join('\n'); },
+    extraHtml() {
+      return this.extra.split('\n').map((line) => {
+        if (line.trim().startsWith('#')) return `<span class="c">${esc(line)}</span>`;
+        const eq = line.indexOf('=');
+        if (eq === -1) return `<span class="k">${esc(line)}</span>`;
+        return `<span class="k">${esc(line.slice(0, eq))}</span><span class="pu">=</span><span class="s">${esc(line.slice(eq + 1))}</span>`;
+      }).join('\n') + '\n';
+    },
+  },
+  methods: {
+    reset() { Object.assign(this, defaults()); },
+    toggleList(name) {
+      if (this.openList === name) return this.closeList(name);
+      const list = LISTS[name];
+      this.active = Math.max(0, list.findIndex((o) => o.id === this[name]));
+      this.openList = name;
+    },
+    closeList(name) { if (this.openList === name) this.openList = ''; },
+    pick(name, i) {
+      const item = LISTS[name][i];
+      this[name] = item.id;
+      if (name === 'preset') this.platform = item.platform;
+      this.openList = '';
+      after(() => { const btn = document.querySelector(`[aria-controls="lb-${name}-list"]`); if (btn) btn.focus(); });
+    },
+    listKey(e, name) {
+      const list = LISTS[name];
+      const open = this.openList === name;
+      const k = e.key;
+      if (!open) {
+        if (k === 'ArrowDown' || k === 'ArrowUp' || k === 'Enter' || k === ' ') { e.preventDefault(); this.toggleList(name); }
+        return;
+      }
+      if (k === 'ArrowDown') { e.preventDefault(); this.active = Math.min(list.length - 1, this.active + 1); }
+      else if (k === 'ArrowUp') { e.preventDefault(); this.active = Math.max(0, this.active - 1); }
+      else if (k === 'Home') { e.preventDefault(); this.active = 0; }
+      else if (k === 'End') { e.preventDefault(); this.active = list.length - 1; }
+      else if (k === 'Enter' || k === ' ') { e.preventDefault(); this.pick(name, this.active); return; }
+      else if (k === 'Escape' || k === 'Tab') { this.openList = ''; return; }
+      else if (k.length === 1) {
+        const from = (this.active + 1) % list.length;
+        const order = [...list.slice(from), ...list.slice(0, from)];
+        const hit = order.find((o) => o.label.toLowerCase().startsWith(k.toLowerCase()));
+        if (hit) this.active = list.indexOf(hit);
+      }
+      after(() => { const el = document.getElementById(`opt-${name}-${this.active}`); if (el) el.scrollIntoView({ block: 'nearest' }); });
+    },
+    segKey(e, field) {
+      const source = { platform: this.platforms, forceColor: this.forceColors, clicolor: this.clicolors, flag: this.flags, locale: this.locales }[field];
+      const values = source.map((o) => (typeof o === 'string' ? o : o.v));
+      let i = values.indexOf(this[field]);
+      const k = e.key;
+      if (k === 'ArrowRight' || k === 'ArrowDown') i = (i + 1) % values.length;
+      else if (k === 'ArrowLeft' || k === 'ArrowUp') i = (i - 1 + values.length) % values.length;
+      else if (k === 'Home') i = 0;
+      else if (k === 'End') i = values.length - 1;
+      else return;
+      e.preventDefault();
+      this[field] = values[i];
+      const group = e.currentTarget;
+      after(() => { const el = group.querySelector('[aria-checked="true"]'); if (el) el.focus(); });
+    },
+  },
+});
+
+V.component('copy-button', {
+  state: () => ({ copied: false }),
+  methods: {
+    copy() {
+      const done = () => { this.copied = true; setTimeout(() => { this.copied = false; }, 1600); };
+      try {
+        navigator.clipboard.writeText('npm i ttyhawk').then(done, done);
+      } catch {
+        done();
+      }
+    },
+  },
+});
+
+V.component('theme-toggle', {
+  state: () => {
+    const set = document.documentElement.getAttribute('data-theme');
+    return { dark: set ? set === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches };
+  },
+  methods: {
+    flip() {
+      this.dark = !this.dark;
+      const theme = this.dark ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', theme);
+      try { localStorage.setItem('ttyhawk-theme', theme); } catch {}
+    },
+  },
+});
+
+V.component('lang-menu', {
+  // idx tracks the item that should hold focus, so a second ArrowDown on the
+  // button (pressed before focus has moved into the menu) steps to the next
+  // item instead of landing on the first one again.
+  state: () => ({ open: false, idx: -1 }),
+  methods: {
+    items() { return [...document.querySelectorAll('#lang-list [role=menuitem]')]; },
+    focusAt(i) {
+      const list = this.items();
+      this.idx = (i + list.length) % list.length;
+      after(() => this.items()[this.idx].focus());
+    },
+    toggle() {
+      this.open = !this.open;
+      if (this.open) {
+        const list = this.items();
+        const cur = list.findIndex((el) => el.getAttribute('aria-current') === 'page');
+        this.focusAt(cur < 0 ? 0 : cur);
+      } else this.idx = -1;
+    },
+    btnKey(e) {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const down = e.key === 'ArrowDown';
+      if (!this.open || this.idx < 0) {
+        this.open = true;
+        this.focusAt(down ? 0 : -1);
+      } else this.focusAt(this.idx + (down ? 1 : -1));
+    },
+    menuKey(e) {
+      const list = this.items();
+      const found = list.indexOf(document.activeElement);
+      const i = found < 0 ? this.idx : found;
+      let next = -1;
+      if (e.key === 'ArrowDown') next = (i + 1) % list.length;
+      else if (e.key === 'ArrowUp') next = (i - 1 + list.length) % list.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = list.length - 1;
+      else if (e.key === 'Escape' || e.key === 'Tab') {
+        this.open = false;
+        this.idx = -1;
+        if (e.key === 'Escape') document.getElementById('lang-btn').focus();
+        return;
+      } else return;
+      e.preventDefault();
+      this.idx = next;
+      list[next].focus();
+    },
+    remember(code) {
+      try { localStorage.setItem('ttyhawk-lang', code); } catch {}
+    },
+  },
+});
+
+V.component('code-tabs', {
+  state: () => ({
+    current: 0,
+    copied: false,
+    tabs: [
+      { id: 'quick', label: T.tabQuick, file: 'app.js' },
+      { id: 'test', label: T.tabTest, file: 'cli.test.js' },
+      { id: 'cli', label: T.tabCli, file: 'bin/cli.js' },
+      { id: 'node', label: T.tabNode, file: 'depth.js' },
+    ],
+  }),
+  methods: {
+    key(e) {
+      const n = this.tabs.length;
+      let i = this.current;
+      if (e.key === 'ArrowRight') i = (i + 1) % n;
+      else if (e.key === 'ArrowLeft') i = (i - 1 + n) % n;
+      else if (e.key === 'Home') i = 0;
+      else if (e.key === 'End') i = n - 1;
+      else return;
+      e.preventDefault();
+      this.current = i;
+      after(() => document.getElementById('tab-' + this.tabs[i].id).focus());
+    },
+    copy() {
+      const pre = document.querySelector('#panel-' + this.tabs[this.current].id + ' pre');
+      const text = [...pre.querySelectorAll('.ln')].map((l) => l.textContent).join('\n');
+      const done = () => { this.copied = true; setTimeout(() => { this.copied = false; }, 1600); };
+      try {
+        navigator.clipboard.writeText(text).then(done, done);
+      } catch {
+        done();
+      }
+    },
+  },
+});
+
+V.component('faq-list', {
+  state: () => ({ open: 0 }),
+  methods: {
+    flip(i) { this.open = this.open === i ? -1 : i; },
+  },
+});
+
+/* hero: a live detect() call that cycles through a few environments */
+const SCENARIOS = [
+  { label: 'truecolor', env: { TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'vscode', LANG: 'en_US.UTF-8' }, platform: 'darwin', isTTY: true },
+  { label: '256 colors', env: { TERM: 'xterm-256color', LANG: 'en_US.UTF-8' }, platform: 'linux', isTTY: true },
+  { label: 'CI', env: { CI: 'true', GITHUB_ACTIONS: 'true' }, platform: 'linux', isTTY: false },
+  { label: 'NO_COLOR', env: { TERM: 'xterm-256color', COLORTERM: 'truecolor', NO_COLOR: '1', LANG: 'en_US.UTF-8' }, platform: 'linux', isTTY: true },
+  { label: 'TERM=dumb', env: { TERM: 'dumb', LANG: 'C' }, platform: 'linux', isTTY: true },
+];
+
+V.component('hero-demo', {
+  state: () => ({ current: 0, scenarios: SCENARIOS, auto: true }),
+  computed: {
+    caps() {
+      const s = this.scenarios[this.current];
+      return detect(null, { env: s.env, platform: s.platform, isTTY: s.isTTY, osRelease: '10.0.22631' });
+    },
+    level() { return this.caps.colorLevel; },
+    uni() { return String(this.caps.unicode); },
+    glyphs() { return this.caps.unicode ? '\u2714 \u2716 \u25b6 \u2026 \u2588' : 'v x > ... #'; },
+    swatchHtml() {
+      const L = this.caps.colorLevel;
+      if (L === 0) return '<i style="background:#8b93a5;opacity:.35"></i>';
+      const n = L === 1 ? 8 : 16;
+      let out = '';
+      for (let i = 0; i < n; i++) out += `<i style="background:${L === 1 ? ANSI16[i + 1] : at(ramp(i / (n - 1)), L)}"></i>`;
+      return out;
+    },
+    html() {
+      const s = this.scenarios[this.current];
+      const env = Object.entries(s.env).map(([k, v]) => `${k}=${v}`).join(' ');
+      return '<pre><span class="kw">import</span> <span class="pu">{</span> detect <span class="pu">}</span> <span class="kw">from</span> <span class="s">\'ttyhawk\'</span><span class="pu">;</span>\n\n'
+        + `<span class="c">// ${esc(env)}${s.isTTY ? '' : ' (no TTY)'}</span>\n`
+        + '<span class="kw">const</span> caps <span class="pu">=</span> <span class="f">detect</span><span class="pu">(</span>process<span class="pu">.</span>stderr<span class="pu">);</span>\n\n'
+        + jsonLine(this.caps) + '</pre>';
+    },
+  },
+  methods: {
+    pick(i) { this.auto = false; this.current = i; },
+    key(e) {
+      const n = this.scenarios.length;
+      let i = this.current;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') i = (i + 1) % n;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') i = (i - 1 + n) % n;
+      else return;
+      e.preventDefault();
+      this.pick(i);
+      after(() => e.currentTarget && e.currentTarget.querySelectorAll('[role=radio]')[i].focus());
+    },
+  },
+  mounted() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = setInterval(() => {
+      if (!this.auto) return clearInterval(timer);
+      this.current = (this.current + 1) % this.scenarios.length;
+    }, 3800);
+  },
+});
+
+</script>
+</body>
+</html>
