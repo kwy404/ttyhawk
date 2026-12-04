@@ -3,7 +3,7 @@
   <img src="assets/banner-light.svg" alt="ttyhawk: know what the terminal can do, in one tiny call" width="100%">
 </picture>
 
-**English** | [Português](README.pt.md) | [Español](README.es.md) | [日本語](README.ja.md)
+**English** | [Português](i18n/README.pt.md) | [Español](i18n/README.es.md) | [日本語](i18n/README.ja.md)
 
 [![npm version](https://img.shields.io/npm/v/ttyhawk?color=f6a823&label=npm)](https://www.npmjs.com/package/ttyhawk)
 [![bundle size](https://img.shields.io/bundlejs/size/ttyhawk?color=34e3a4)](https://bundlejs.com/?q=ttyhawk)

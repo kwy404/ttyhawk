@@ -1,14 +1,14 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/banner-dark.svg">
-  <img src="assets/banner-light.svg" alt="ttyhawk: know what the terminal can do, in one tiny call" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/banner-dark.svg">
+  <img src="../assets/banner-light.svg" alt="ttyhawk: know what the terminal can do, in one tiny call" width="100%">
 </picture>
 
-[English](README.md) | [Português](README.pt.md) | **Español** | [日本語](README.ja.md)
+[English](../README.md) | [Português](README.pt.md) | **Español** | [日本語](README.ja.md)
 
 [![npm version](https://img.shields.io/npm/v/ttyhawk?color=f6a823&label=npm)](https://www.npmjs.com/package/ttyhawk)
 [![bundle size](https://img.shields.io/bundlejs/size/ttyhawk?color=34e3a4)](https://bundlejs.com/?q=ttyhawk)
 [![CI](https://github.com/kwy404/ttyhawk/actions/workflows/ci.yml/badge.svg)](https://github.com/kwy404/ttyhawk/actions/workflows/ci.yml)
-[![license](https://img.shields.io/badge/license-MIT-c4501b)](LICENSE)
+[![license](https://img.shields.io/badge/license-MIT-c4501b)](../LICENSE)
 
 **ttyhawk** detecta lo que admite una terminal en Node.js, Bun y Deno: nivel de color (16 colores, 256 colores o truecolor), unicode, enlaces clicables (OSC 8), entorno de CI y tamaño de la terminal, sin ninguna dependencia.
 
@@ -260,4 +260,4 @@ El sitio web está construido con [Monsoon](https://github.com/kwy404/monsoon), 
 
 ## Licencia
 
-[MIT](LICENSE). Hecho por Alexandre Kohler ([GitHub](https://github.com/kwy404)).
+[MIT](../LICENSE). Hecho por Alexandre Kohler ([GitHub](https://github.com/kwy404)).
