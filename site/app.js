@@ -398,60 +398,87 @@ V.component('faq-list', {
   },
 });
 
-/* hero: a live detect() call that cycles through a few environments */
-const SCENARIOS = [
-  { label: 'truecolor', env: { TERM: 'xterm-256color', COLORTERM: 'truecolor', TERM_PROGRAM: 'vscode', LANG: 'en_US.UTF-8' }, platform: 'darwin', isTTY: true },
-  { label: '256 colors', env: { TERM: 'xterm-256color', LANG: 'en_US.UTF-8' }, platform: 'linux', isTTY: true },
-  { label: 'CI', env: { CI: 'true', GITHUB_ACTIONS: 'true' }, platform: 'linux', isTTY: false },
-  { label: 'NO_COLOR', env: { TERM: 'xterm-256color', COLORTERM: 'truecolor', NO_COLOR: '1', LANG: 'en_US.UTF-8' }, platform: 'linux', isTTY: true },
-  { label: 'TERM=dumb', env: { TERM: 'dumb', LANG: 'C' }, platform: 'linux', isTTY: true },
-];
-
-V.component('hero-demo', {
-  state: () => ({ current: 0, scenarios: SCENARIOS, auto: true }),
+/* phosphor: amber or green tube, only shown in dark mode */
+V.component('phosphor-toggle', {
+  state: () => ({ green: document.documentElement.getAttribute('data-phosphor') === 'green' }),
   computed: {
-    caps() {
-      const s = this.scenarios[this.current];
-      return detect(null, { env: s.env, platform: s.platform, isTTY: s.isTTY, osRelease: '10.0.22631' });
-    },
-    level() { return this.caps.colorLevel; },
-    uni() { return String(this.caps.unicode); },
-    glyphs() { return this.caps.unicode ? '\u2714 \u2716 \u25b6 \u2026 \u2588' : 'v x > ... #'; },
-    swatchHtml() {
-      const L = this.caps.colorLevel;
-      if (L === 0) return '<i style="background:#8b93a5;opacity:.35"></i>';
-      const n = L === 1 ? 8 : 16;
-      let out = '';
-      for (let i = 0; i < n; i++) out += `<i style="background:${L === 1 ? ANSI16[i + 1] : at(ramp(i / (n - 1)), L)}"></i>`;
-      return out;
-    },
-    html() {
-      const s = this.scenarios[this.current];
-      const env = Object.entries(s.env).map(([k, v]) => `${k}=${v}`).join(' ');
-      return '<pre><span class="kw">import</span> <span class="pu">{</span> detect <span class="pu">}</span> <span class="kw">from</span> <span class="s">\'ttyhawk\'</span><span class="pu">;</span>\n\n'
-        + `<span class="c">// ${esc(env)}${s.isTTY ? '' : ' (no TTY)'}</span>\n`
-        + '<span class="kw">const</span> caps <span class="pu">=</span> <span class="f">detect</span><span class="pu">(</span>process<span class="pu">.</span>stderr<span class="pu">);</span>\n\n'
-        + jsonLine(this.caps) + '</pre>';
-    },
+    label() { return T.phosphorLabel + ': ' + (this.green ? 'green' : 'amber'); },
   },
   methods: {
-    pick(i) { this.auto = false; this.current = i; },
-    key(e) {
-      const n = this.scenarios.length;
-      let i = this.current;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') i = (i + 1) % n;
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') i = (i - 1 + n) % n;
-      else return;
-      e.preventDefault();
-      this.pick(i);
-      after(() => e.currentTarget && e.currentTarget.querySelectorAll('[role=radio]')[i].focus());
+    flip() {
+      this.green = !this.green;
+      const v = this.green ? 'green' : 'amber';
+      document.documentElement.setAttribute('data-phosphor', v);
+      try { localStorage.setItem('ttyhawk-phosphor', v); } catch {}
     },
   },
-  mounted() {
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const timer = setInterval(() => {
-      if (!this.auto) return clearInterval(timer);
-      this.current = (this.current + 1) % this.scenarios.length;
-    }, 3800);
+});
+
+/* hotkeys can be turned off (WCAG 2.1.4) */
+V.component('hotkeys-toggle', {
+  state: () => ({ on: document.documentElement.getAttribute('data-hotkeys') !== 'off' }),
+  methods: {
+    flip() {
+      this.on = !this.on;
+      if (this.on) document.documentElement.removeAttribute('data-hotkeys');
+      else document.documentElement.setAttribute('data-hotkeys', 'off');
+      try { localStorage.setItem('ttyhawk-hotkeys', this.on ? 'on' : 'off'); } catch {}
+    },
+  },
+});
+
+/* the command line in the status line */
+const SECTIONS = ['playground', 'why', 'features', 'rules', 'api', 'compare', 'bench', 'size', 'compat', 'faq'];
+const ALIASES = { play: 'playground', pg: 'playground', feat: 'features', bench: 'bench', man: 'api', docs: 'api', vs: 'compare' };
+const COMMANDS = ['help', 'top', 'theme', 'phosphor', 'keys', 'lang', ...SECTIONS, ...Object.keys(ALIASES)];
+const click = (sel) => { const el = document.querySelector(sel); if (el) el.click(); return !!el; };
+
+V.component('cmd-line', {
+  state: () => ({ text: '', msg: '' }),
+  methods: {
+    run() {
+      const [cmd = '', arg = ''] = this.text.trim().toLowerCase().split(/\s+/);
+      this.text = '';
+      if (!cmd) return;
+      const id = ALIASES[cmd] || (SECTIONS.includes(cmd) ? cmd : null);
+      if (cmd === 'help' || cmd === '?') this.msg = T.cmdHelp;
+      else if (id || cmd === 'top') {
+        const el = cmd === 'top' ? document.getElementById('top') : document.getElementById(id);
+        el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        this.msg = T.cmdDone;
+      } else if (cmd === 'theme') this.msg = click('.menubar [role=switch]') ? T.cmdDone : T.cmdUnknown;
+      else if (cmd === 'phosphor') this.msg = click('.phos button') ? T.cmdDone : T.cmdUnknown;
+      else if (cmd === 'keys') this.msg = click('.statusline .sw') ? T.cmdDone : T.cmdUnknown;
+      else if (cmd === 'lang' && arg) this.msg = click(`#lang-list a[hreflang="${arg.replace(/[^a-z]/g, '')}"]`) ? T.cmdDone : T.cmdUnknown;
+      else this.msg = T.cmdUnknown;
+    },
+    key(e) {
+      if (e.key === 'Enter') { e.preventDefault(); this.run(); }
+      else if (e.key === 'Escape') { this.text = ''; e.target.blur(); }
+      else if (e.key === 'Tab' && this.text.trim()) {
+        const hit = COMMANDS.find((c) => c.startsWith(this.text.trim().toLowerCase()));
+        if (hit) { e.preventDefault(); this.text = hit; }
+      }
+    },
+  },
+});
+
+/* features: a two pane browser driven by the arrow keys */
+V.component('feature-browser', {
+  state: () => ({ sel: 0 }),
+  methods: {
+    pick(i) { this.sel = i; },
+    key(e) {
+      const n = document.querySelectorAll('.fm-list [role=tab]').length;
+      let i = this.sel;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowRight') i = (i + 1) % n;
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') i = (i - 1 + n) % n;
+      else if (e.key === 'Home') i = 0;
+      else if (e.key === 'End') i = n - 1;
+      else return;
+      e.preventDefault();
+      this.sel = i;
+      after(() => document.getElementById('ft-' + i).focus());
+    },
   },
 });
