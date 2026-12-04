@@ -439,6 +439,12 @@ a { color: inherit; }
   .reveal .fill { width: var(--w); }
 }
 [v-cloak] { visibility: hidden; }
+
+/* Keep browsers with forced dark modes (Opera GX, Chromium auto dark) from repainting the chosen theme. */
+:root { color-scheme: only light; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: only dark; } }
+:root[data-theme="light"] { color-scheme: only light; }
+:root[data-theme="dark"] { color-scheme: only dark; }
 </style>
 </head>
 <body>
